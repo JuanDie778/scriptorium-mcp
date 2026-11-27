@@ -35,3 +35,6 @@ corpus/raw/
 *.sqlite
 *.sqlite3
 *.db
+
+# Local agent instructions (untracked)
+GEMINI.md

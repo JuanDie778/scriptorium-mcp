@@ -9,17 +9,25 @@ Scriptorium (`scriptorium-mcp`) is an open-source, retrieval-only Model Context 
 
 ---
 
-## Why Scriptorium?
+## Why Scriptorium? (Manifesto & Engineering Safeguards)
 
-Most off-the-shelf RAG pipelines assume clean, UTF-8 PDFs and emit free-form answers without proof. Real archival research faces two harder constraints:
+Most off-the-shelf RAG pipelines assume clean, UTF-8 PDFs and emit free-form answers without proof. Real archival research faces harder constraints:
 
-1. **Messy, legacy, and multilingual corpora:** Valuable primary sources live across legacy encodings (`windows-1251`, `koi8-r`), inconsistent HTML, downed websites preserved only in the Wayback Machine, and languages the researcher may not read fluently.
-2. **Zero-tolerance for fabricated citations:** When analyzing primary sources, an AI agent must return verifiable evidence—not ungrounded summaries.
+1. **Messy, legacy, and multilingual corpora:** Primary sources live across legacy encodings (`windows-1251`, `koi8-r`), HTML templates (`~88%` boilerplate in real web captures), downed websites preserved only in the Wayback Machine, and languages outside the researcher's native fluency.
+2. **Zero-tolerance for silent corruption or fabricated citations:** An AI agent analyzing primary sources must return machine-verifiable evidence—not ungrounded summaries or silently corrupted spans.
 
-Scriptorium solves this with **two core pillars**:
+Scriptorium solves this on standard CPU hardware (`$0` inference API cost) with **two core pillars** and **six field-tested safeguards**:
 
-- **Resilient Local-First ETL:** Normalizes legacy encodings and web archives into clean Markdown with bounded memory usage on standard CPU hardware (`$0` inference API cost).
-- **Deterministic Verifiable Citations:** Every indexed chunk carries `doc_id`, `source_url`, `heading_path`, `lang`, exact `char_start:char_end` offsets, and the document's `sha256` hash (`content_hash`). The engine **never generates prose**—it returns verified evidence payloads for your host agent (Antigravity, Claude Code, Cursor) to synthesize.
+- **Resilient Local-First ETL:** Normalizes legacy encodings and multi-format archives into clean UTF-8 Markdown under explicit memory governance (`ResourceGuard`).
+- **Deterministic Verifiable Citations:** Every indexed chunk carries `doc_id`, `source_url`, `heading_path`, `lang`, exact `char_start:char_end` offsets, temporal provenance (`date_value`, `date_source`, `technical_format`), and the normalized document's `sha256` digest (`content_hash`). The engine **never generates prose**—it returns verified evidence payloads for your host agent (Antigravity, Claude Code, Cursor) to synthesize.
+
+### Six Field-Tested Safeguards (`docs/DESIGN.md § 5.4`)
+- **Strict encoding & double-mojibake guard:** Bans silent `errors="replace"` across HTML, text, and e-book connectors, and catches double-decoded `U+FFFD` triplets before indexing.
+- **Auto language detection & near-duplicate control:** Infers language from normalized content, filters configurable stubs, and deduplicates by `content_hash` and canonical `normalized_url`.
+- **Temporal provenance & format stratification:** Separates verified `published` dates from `first_seen_archive` upper bounds and tags `technical_format` to prevent timeline distortion.
+- **Hard embedding-model guard & hash-based chunk IDs:** Persists model name, dimensions, and metric in the corpus manifest, rejecting mismatched queries and preventing duplicate re-indexing.
+- **Post-indexing vector-density anomaly check:** Flags anomalous non-adjacent similarity clusters (`cos > 0.99`) caused by corrupted text or boilerplate collapse.
+- **Language-aware BM25 & Unicode word boundaries:** Strips query-language stopwords during lexical search and enforces script-aware boundaries for short technical acronyms.
 
 ---
 
@@ -30,20 +38,20 @@ flowchart LR
     subgraph CLI["CLI (Human-Controlled Ingestion)"]
         W["connectors/web<br/>robots.txt + delay + cache"]
         A["connectors/wayback"]
-        F["connectors/files<br/>HTML, TXT, MD, EPUB"]
+        F["connectors/files<br/>HTML, TXT, MD, EPUB, FB2"]
     end
-    W --> N["ingest/encoding<br/>chardet + cp1251/koi8-r heuristics"]
+    W --> N["ingest/encoding<br/>strict decode + mojibake guard"]
     A --> N
     F --> N
-    N --> M["ingest/html_to_md<br/>Markdown + metadata"]
+    N --> M["ingest/html_to_md<br/>Markdown + lang + dedup"]
     M --> C["index/chunker<br/>hierarchical + offsets + sha256"]
     C --> V[("ChromaDB<br/>multilingual dense")]
-    C --> B[("BM25<br/>lexical")]
+    C --> B[("BM25<br/>stopwords + lexical")]
     V --> R["retrieve/hybrid<br/>RRF fusion"]
     B --> R
     R --> S["mcp/server<br/>read-only"]
     S --> H["Host Agent<br/>Antigravity, Claude Code, Cursor"]
-    R --> E["evaluate/<br/>benchmarks & report"]
+    R --> E["evaluate/<br/>benchmarks & anomaly gate"]
 ```
 
 ---
@@ -54,7 +62,7 @@ Ingestion runs strictly through the human-controlled CLI to enforce polite crawl
 
 | Tool | Inputs | Purpose |
 |---|---|---|
-| `list_corpora` | — | List indexed corpora, document/chunk counts, languages, and embedding metadata. |
+| `list_corpora` | — | List indexed corpora, document/chunk counts, languages, and embedding contract metadata. |
 | `search` | `query, corpus, k=8, mode="hybrid", lang?` | Run hybrid (BM25 + dense RRF), dense, or lexical retrieval returning scored chunks and citation objects. |
 | `get_source` | `chunk_id \| doc_id, window=200` | Fetch the exact normalized substring (`±window` characters) plus full citation metadata to verify claims before quoting. |
 | `extract_axes` | `corpus, axes, k=5` | Structured retrieval across user-defined conceptual or analytical axes defined in YAML or passed as a list. |
@@ -63,17 +71,24 @@ A companion agent skill is included at [`skills/scriptorium/SKILL.md`](skills/sc
 
 ---
 
-## Planned Evaluation & Benchmarks
+## Two-Layer Evidence & Benchmarks
 
+Scriptorium separates **why the architecture exists** (real archival friction observed in practice) from **how anyone can audit it end-to-end** (an open, public-domain benchmark):
+
+### Layer 1 — Real-World Field Study (Anonymized)
+Scriptorium originated from an archival research commission spanning multi-format, predominantly non-Latin web and book collections with downed URLs and legacy encoding failures. Every safeguard in [`docs/DESIGN.md`](docs/DESIGN.md) traces directly to measured incidents from that commission (including silent e-book double-mojibake, mixed embedding spaces, and archive-vs-publication date skew).
+- **Publication status:** Anonymized quantitative study and independent empirical/privacy audits are complete; the sanitized English field study and charts will be published at `docs/field_study.md` upon final export review.
+
+### Layer 2 — Reproducible Public-Domain Benchmark (`chekhov_bilingual_v1`)
 > [!IMPORTANT]
-> The repository is currently at **Milestone M0 (Scaffold)**. Automated benchmark numbers will be published in `docs/benchmarks.md` as Milestones M1–M4 are completed, using a reproducible public-domain bilingual Chekhov corpus (`chekhov_bilingual_v1`: Wikisource RU + Project Gutenberg EN).
+> The repository is currently at **Milestone M0.5 (Narrative & M1 Blueprint)**. Automated benchmark numbers will be published in `docs/benchmarks.md` as Milestones M1–M4 are completed using public-domain Anton Chekhov stories (**Wikisource RU** + **Project Gutenberg EN**), allowing anyone to audit every metric on clean open text.
 
 | Benchmark Dimension | Metric | Baseline Comparison | Status |
 |---|---|---|---|
-| **Retrieval Quality** | `Recall@5`, `Recall@10`, `MRR@10` | BM25-only vs. Dense-only vs. Hybrid (RRF), split monolingual & cross-lingual | Planned (M2 / M4) |
-| **Citation Verifiability** | Deterministic exact-span & `sha256` match rate | Target: `100%` verifiable spans | Contract implemented in M0; full corpus check in M2 |
-| **ETL Encoding Resilience** | Exact-match recovery rate & Character Error Rate (CER) | Naive UTF-8 replacement vs. raw `chardet` vs. Scriptorium pipeline on synthetic `cp1251`/`koi8-r` fixtures | Planned (M1) |
-| **Hardware Efficiency** | Peak RSS RAM, pages/min on CPU, index disk footprint | Local CPU-only, `$0` API cost | Planned (M1 / M4) |
+| **Retrieval Quality** | `Recall@5`, `Recall@10`, `MRR@10` | BM25-only (with stopwords) vs. Dense-only vs. Hybrid (RRF), monolingual & cross-lingual | Planned (M2 / M4) |
+| **Citation Verifiability** | Deterministic exact-span & `sha256` match rate | Target: `100%` verifiable spans | Contract implemented (M0/M0.5); full corpus check in M2 |
+| **ETL Encoding & Corruption Resilience** | Exact-match recovery rate, CER & double-mojibake recall | Naive UTF-8 replacement vs. raw `chardet` vs. Scriptorium on synthetic `cp1251`/`koi8-r`/double-mojibake fixtures | Blueprint in [`docs/M1_PLAN.md`](docs/M1_PLAN.md); implementation in M1 |
+| **Hardware Efficiency** | Process RSS peak RAM, pages/min on CPU, index disk footprint | Local CPU-only, `$0` API cost | Planned (M1 / M4) |
 
 ---
 
@@ -115,13 +130,14 @@ Configure your MCP client (Antigravity, Claude Code, Cursor, etc.) to launch the
 ## Roadmap
 
 - [x] **M0 — Scaffold:** Package structure, `Citation` & `Chunk` contracts, config validation, read-only MCP server skeleton, pytest & GitHub Actions CI.
-- [ ] **M1 — Resilient Ingestion:** `files`, `web`, and `wayback` connectors, legacy encoding normalizer, HTML-to-Markdown converter, and ETL CER benchmark.
-- [ ] **M2 — Indexing & Hybrid Retrieval:** Hierarchical offset-preserving chunker, ChromaDB + `bm25s` indexing, RRF fusion, and 100% citation verifiability check.
+- [x] **M0.5 — Narrative Alignment & M1 Blueprint:** Two-layer validation narrative, extended `Citation`/`CorpusInfo` provenance contracts, six field-tested engineering gates, [`docs/M1_PLAN.md`](docs/M1_PLAN.md), and Node 24 CI.
+- [ ] **M1 — Resilient Ingestion:** `files`, `web`, and `wayback` connectors, process-RSS `ResourceGuard`, strict encoding + double-mojibake guard, HTML→Markdown converter, and ETL CER benchmark.
+- [ ] **M2 — Indexing & Hybrid Retrieval:** Hierarchical offset-preserving chunker (`chunk_id` hashes), hard embedding-model guard, ChromaDB + stopword-aware `bm25s`, RRF fusion, post-index vector anomaly check, and 100% citation verifiability.
 - [ ] **M3 — Full MCP Wiring:** End-to-end tool execution backed by persisted corpora + `SKILL.md` host verification.
-- [ ] **M4 — Reproducible Evaluation & Demo:** `scriptorium-mcp demo` (Chekhov bilingual corpus), hybrid golden set, and published benchmarks.
+- [ ] **M4 — Reproducible Evaluation & Demo:** `scriptorium-mcp demo` (Chekhov bilingual corpus), hybrid golden set, and published benchmarks (`docs/benchmarks.md`).
 - [ ] **M5 — Post-MVP Extensions:** Generic forum (phpBB/SMF) and blog connectors, optional LLM-as-a-Judge faithfulness suite, and published time-saved case study.
 
-See [`docs/DESIGN.md`](docs/DESIGN.md) for the full technical design specification.
+See [`docs/DESIGN.md`](docs/DESIGN.md) for the technical specification and [`docs/M1_PLAN.md`](docs/M1_PLAN.md) for the M1 implementation plan.
 
 ---
 

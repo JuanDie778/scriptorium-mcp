@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
-from scriptorium.core.models import Chunk, Citation
+from scriptorium.core.models import Chunk, Citation, CorpusInfo
 
 
 def _make_sample_doc() -> tuple[str, str]:
@@ -116,3 +116,90 @@ def test_citation_rejects_negative_offset() -> None:
             retrieved_at=datetime.now(UTC),
             encoding_detected="utf-8",
         )
+
+
+def test_citation_defaults_date_source_to_unknown() -> None:
+    _, digest = _make_sample_doc()
+    citation = Citation(
+        doc_id="doc_1",
+        source_url="https://example.org",
+        title="Test",
+        lang="en",
+        char_start=0,
+        char_end=10,
+        content_hash=digest,
+        retrieved_at=datetime.now(UTC),
+        encoding_detected="utf-8",
+    )
+    assert citation.date_source == "unknown"
+    assert citation.date_value is None
+    assert citation.technical_format is None
+
+
+def test_citation_accepts_published_and_archive_dates_with_format() -> None:
+    _, digest = _make_sample_doc()
+    pub = Citation(
+        doc_id="doc_pub",
+        source_url="https://example.org/post",
+        title="Published Post",
+        lang="ru",
+        char_start=0,
+        char_end=10,
+        content_hash=digest,
+        retrieved_at=datetime.now(UTC),
+        encoding_detected="utf-8",
+        date_value="2018-05-12",
+        date_source="published",
+        technical_format="blog",
+    )
+    arch = Citation(
+        doc_id="doc_arch",
+        source_url="https://web.archive.org/web/20190101000000/https://example.org/book",
+        title="Archived Book",
+        lang="ru",
+        char_start=0,
+        char_end=10,
+        content_hash=digest,
+        retrieved_at=datetime.now(UTC),
+        encoding_detected="cp1251",
+        date_value="2019",
+        date_source="first_seen_archive",
+        technical_format="book",
+    )
+    assert pub.date_source == "published"
+    assert pub.technical_format == "blog"
+    assert arch.date_source == "first_seen_archive"
+    assert arch.date_value == "2019"
+    assert arch.technical_format == "book"
+
+
+@pytest.mark.parametrize("source_kind", ["published", "first_seen_archive"])
+def test_citation_rejects_missing_date_value_for_published_or_archive(source_kind: str) -> None:
+    _, digest = _make_sample_doc()
+    with pytest.raises(ValidationError, match="date_value"):
+        Citation(
+            doc_id="doc_1",
+            source_url="https://example.org",
+            title="Test",
+            lang="en",
+            char_start=0,
+            char_end=10,
+            content_hash=digest,
+            retrieved_at=datetime.now(UTC),
+            encoding_detected="utf-8",
+            date_source=source_kind,  # type: ignore[arg-type]
+            date_value=None,
+        )
+
+
+def test_corpus_info_stores_embedding_contract() -> None:
+    info = CorpusInfo(
+        id="chekhov_bilingual_v1",
+        docs=10,
+        chunks=120,
+        languages=["ru", "en"],
+        embedding_model="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+        embedding_dimensions=384,
+    )
+    assert info.embedding_dimensions == 384
+    assert info.distance_metric == "cosine"

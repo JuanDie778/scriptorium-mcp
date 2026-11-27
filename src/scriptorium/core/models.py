@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -32,6 +33,22 @@ class Citation(BaseModel):
         min_length=1,
         description="Detected source encoding prior to UTF-8 normalization.",
     )
+    date_value: str | None = Field(
+        default=None,
+        description="ISO date or year string (e.g., '2018-05-12' or '2018'), if known.",
+    )
+    date_source: Literal["published", "first_seen_archive", "unknown"] = Field(
+        default="unknown",
+        description=(
+            "Provenance of date_value; never conflate archive bounds with publication dates."
+        ),
+    )
+    technical_format: str | None = Field(
+        default=None,
+        description=(
+            "Source format category (e.g., 'book', 'static_web', 'blog', 'forum', 'local_file')."
+        ),
+    )
 
     @model_validator(mode="after")
     def _validate_span_order(self) -> Citation:
@@ -39,6 +56,14 @@ class Citation(BaseModel):
             raise ValueError(
                 f"Invalid citation span: char_end ({self.char_end}) "
                 f"< char_start ({self.char_start})"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _validate_date_provenance(self) -> Citation:
+        if self.date_source in ("published", "first_seen_archive") and not self.date_value:
+            raise ValueError(
+                "date_value is required when date_source is 'published' or 'first_seen_archive'"
             )
         return self
 
@@ -68,6 +93,8 @@ class CorpusInfo(BaseModel):
     chunks: int = Field(..., ge=0)
     languages: list[str] = Field(default_factory=list)
     embedding_model: str = Field(..., min_length=1)
+    embedding_dimensions: int | None = Field(default=None, ge=1)
+    distance_metric: Literal["cosine", "l2", "ip"] = Field(default="cosine")
     built_at: datetime | None = None
 
 
