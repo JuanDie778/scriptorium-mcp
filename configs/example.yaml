@@ -1,0 +1,40 @@
+# Example Scriptorium Configuration (Domain-Agnostic)
+project:
+  name: "chekhov-bilingual-demo"
+  version: "0.1.0"
+  corpus_id: "chekhov_bilingual_v1"
+
+hardware_governance:
+  max_ram_gb: 8.0
+  gc_threshold_gb: 6.5
+  max_concurrent_workers: 2
+  embedding_batch_size: 32
+  chroma_batch_size: 100
+
+scraping:
+  politeness_delay_sec: 1.5
+  timeout_sec: 30
+  retry_attempts: 3
+  respect_robots_txt: true
+  user_agent: "ScriptoriumMCP/0.1 (+https://github.com/JuanDie778/scriptorium-mcp)"
+  cache_dir: "data/cache"
+  raw_dir: "data/raw"
+
+targets:
+  - name: "local_archive_sample"
+    uri: "corpus/local_samples"
+    type: "files"
+    lang: "en"
+    encoding_hint: "auto"
+
+  - name: "wikisource_public_stories"
+    uri: "https://ru.wikisource.org/wiki/"
+    type: "web"
+    lang: "ru"
+    encoding_hint: "utf-8"
+
+  - name: "historical_wayback_snapshot"
+    uri: "https://web.archive.org/web/20050101000000/https://example.org/"
+    type: "wayback"
+    lang: "en"
+    encoding_hint: "auto"

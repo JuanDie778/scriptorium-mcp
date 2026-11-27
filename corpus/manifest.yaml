@@ -1,0 +1,6 @@
+# Reproducible Public-Domain Benchmark Corpus Manifest
+# Populated with pinned public-domain Chekhov sources in M1/M4.
+corpus_id: "chekhov_bilingual_v1"
+description: "Parallel Russian originals (Wikisource) and English Constance Garnett translations (Project Gutenberg) for cross-lingual retrieval and legacy encoding benchmarks."
+license: "Public Domain"
+sources: []
