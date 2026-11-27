@@ -77,7 +77,7 @@ Scriptorium separates **why the architecture exists** (real archival friction ob
 
 ### Layer 1 — Real-World Field Study (Anonymized)
 Scriptorium originated from an archival research commission spanning multi-format, predominantly non-Latin web and book collections with downed URLs and legacy encoding failures. Every safeguard in [`docs/DESIGN.md`](docs/DESIGN.md) traces directly to measured incidents from that commission (including silent e-book double-mojibake, mixed embedding spaces, and archive-vs-publication date skew).
-- **Publication status:** Anonymized quantitative study and independent empirical/privacy audits are complete; the sanitized English field study and charts will be published at `docs/field_study.md` upon final export review.
+- **Published field study:** Read the complete anonymized English study and 10 empirical charts at [`docs/field_study.md`](docs/field_study.md) (159 independently audited metrics, zero-leak privacy verified).
 
 ### Layer 2 — Reproducible Public-Domain Benchmark (`chekhov_bilingual_v1`)
 > [!IMPORTANT]

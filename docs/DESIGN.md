@@ -36,7 +36,7 @@ High-value archival knowledge frequently lives in messy, heterogeneous web sourc
 2. **Deterministic Traceability:** Return evidence objects (`text` + `source_url` + `heading_path` + `char_start:char_end` + `content_hash`) that can be verified programmatically against the normalized source document.
 
 ### Two-Layer Validation Strategy
-1. **Layer 1 — Real-World Field Study (`docs/field_study.md`, English edition exported post-audit):** An anonymized aggregate engineering and impact study from a real multilingual archival research commission, documenting the exact failure modes (silent double-mojibake, embedding-space mismatch, HTML boilerplate ratios, temporal provenance skew) that motivated Scriptorium's hardened gates.
+1. **Layer 1 — Real-World Field Study ([`docs/field_study.md`](field_study.md)):** An anonymized aggregate engineering and impact study from a real multilingual archival research commission, documenting the exact failure modes (silent double-mojibake, embedding-space mismatch, HTML boilerplate ratios, temporal provenance skew) that motivated Scriptorium's hardened gates.
 2. **Layer 2 — Reproducible Public-Domain Benchmark (`chekhov_bilingual_v1` in M4 + `docs/benchmarks.md`):** An open, end-to-end auditable bilingual benchmark built from public-domain Russian/English Anton Chekhov texts so any reviewer can reproduce synthetic encoding recovery, hybrid retrieval metrics, and 100% citation verifiability on a clean machine.
 
 ### Non-Goals
