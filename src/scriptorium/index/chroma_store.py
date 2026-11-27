@@ -131,6 +131,18 @@ class ChromaVectorStore:
         """Return total number of persisted chunk vectors in this store."""
         return int(self._collection.count())
 
+    def prune_stale_ids(self, valid_ids: set[str]) -> int:
+        """Remove persisted chunk IDs absent from valid_ids so re-indexing leaves zero ghosts."""
+        existing = self._collection.get(include=[])
+        existing_ids = [str(cid) for cid in (existing.get("ids") or [])]
+        stale_ids = [cid for cid in existing_ids if cid not in valid_ids]
+        if not stale_ids:
+            return 0
+        batch_size = self.governance.chroma_batch_size
+        for start in range(0, len(stale_ids), batch_size):
+            self._collection.delete(ids=stale_ids[start : start + batch_size])
+        return len(stale_ids)
+
     def upsert_chunks(self, chunks: Sequence[Chunk]) -> list[list[float]]:
         """Embed and idempotently upsert chunks in governed batches; returns embeddings."""
         if not chunks:

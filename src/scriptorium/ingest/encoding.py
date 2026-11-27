@@ -270,15 +270,19 @@ def _score_candidate(
         )
         std_cyr = lower_ru + upper_ru
 
-        # Natural prose is predominantly lowercase; cp1251<->koi8-r swaps case ranges!
+        # Natural prose is predominantly lowercase (including title-cased words like 'Ялта');
+        # cp1251<->koi8-r swaps case ranges! Cap lower bonus at 0.70 so mac-cyrillic doesn't
+        # beat cp1251 by turning an initial capital 'Я' (0xDF) into lowercase 'я'.
         lower_ratio = lower_ru / cyr_count
         upper_ratio = upper_ru / cyr_count
         ext_ratio = ext_cyr / cyr_count
 
-        score += lower_ratio * 3.0
+        score += min(lower_ratio, 0.70) * 3.0
         if upper_ratio > 0.55:
             score -= (upper_ratio - 0.55) * 10.0
         score -= ext_ratio * 8.0
+        if codec in ("cp1251", "koi8-r", "cp866", "iso8859-5"):
+            score += 0.35
 
         # Mid-word case inversions (e.g. lower->UPPER inside Cyrillic words).
         inversions = 0
@@ -363,10 +367,22 @@ class EncodingNormalizer:
         confidence: float,
         *,
         allow_quarantine: bool,
+        raw_fffd_byte_hits: int = 0,
     ) -> DecodeResult:
         double_hits = detect_double_mojibake(text)
+        if codec != "utf-8" and raw_fffd_byte_hits > 0:
+            # Prevent unmonitored single-byte codepages (e.g. cp874/cp1250) from evading
+            # Gate 1 quarantine when raw UTF-8 U+FFFD byte triplets (EF BF BD) are present.
+            double_hits = max(double_hits, raw_fffd_byte_hits)
         repl_count = text.count("\ufffd")
         quarantined = self._is_corrupted(text, double_hits, repl_count)
+
+        effective_confidence = confidence
+        if double_hits > 0 or repl_count > 0:
+            effective_confidence = round(
+                min(confidence, max(0.0, 0.35 - 0.05 * (double_hits + repl_count))),
+                4,
+            )
 
         if quarantined and not allow_quarantine:
             raise EncodingDecodeError(
@@ -376,7 +392,7 @@ class EncodingNormalizer:
         return DecodeResult(
             text=text,
             encoding_detected=codec,
-            confidence=confidence,
+            confidence=effective_confidence,
             double_mojibake_hits=double_hits,
             replacement_char_count=repl_count,
             is_quarantined=quarantined,
@@ -410,14 +426,31 @@ class EncodingNormalizer:
                 is_quarantined=False,
             )
 
+        raw_fffd_byte_hits = raw_bytes.count(b"\xef\xbf\xbd")
+
         # 1. Explicit Unicode BOMs take precedence.
         try:
             bom_decoded = self._decode_bom(raw_bytes)
         except UnicodeDecodeError as exc:
+            if allow_quarantine:
+                return DecodeResult(
+                    text="",
+                    encoding_detected="invalid-bom",
+                    confidence=0.0,
+                    double_mojibake_hits=raw_fffd_byte_hits,
+                    replacement_char_count=0,
+                    is_quarantined=True,
+                )
             raise EncodingDecodeError(f"Invalid Unicode BOM payload: {exc}") from exc
         if bom_decoded is not None:
             text, codec = bom_decoded
-            return self._finalize(text, codec, 1.0, allow_quarantine=allow_quarantine)
+            return self._finalize(
+                text,
+                codec,
+                1.0,
+                allow_quarantine=allow_quarantine,
+                raw_fffd_byte_hits=raw_fffd_byte_hits,
+            )
 
         # 2. Pure ASCII fast-path.
         has_high_bit = any(byte >= 0x80 for byte in raw_bytes)
@@ -547,4 +580,5 @@ class EncodingNormalizer:
             best.codec,
             best.confidence,
             allow_quarantine=allow_quarantine,
+            raw_fffd_byte_hits=raw_fffd_byte_hits,
         )

@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 from typing import Literal
+from urllib.parse import unquote
 
 from bs4 import BeautifulSoup
 from markdownify import markdownify
@@ -59,16 +60,39 @@ def _render_fb2_body(root: ET.Element) -> tuple[str, str | None, str]:
     """Convert parsed FB2 XML ElementTree into (title, pub_date, markdown_body)."""
     title = ""
     date_value: str | None = None
+    publish_year: str | None = None
 
+    # Gate 3 (Temporal Provenance): Extract work publication date ONLY from <title-info><date>
+    # or <publish-info><year>, never from <document-info><date> (which is file creation date).
     for elem in root.iter():
         tag = _local_name(elem.tag)
-        if tag == "book-title" and not title:
-            title = _element_text(elem)
-        elif tag == "date" and date_value is None:
-            raw_date = elem.attrib.get("value") or _element_text(elem)
-            match = _ISO_DATE_RE.search(raw_date)
-            if match:
-                date_value = match.group(1)
+        if tag == "title-info":
+            for child in elem:
+                ctag = _local_name(child.tag)
+                if ctag == "book-title" and not title:
+                    title = _element_text(child)
+                elif ctag == "date" and date_value is None:
+                    raw_date = child.attrib.get("value") or _element_text(child)
+                    match = _ISO_DATE_RE.search(raw_date)
+                    if match:
+                        date_value = match.group(1)
+        elif tag == "publish-info" and publish_year is None:
+            for child in elem:
+                if _local_name(child.tag) == "year":
+                    match = _ISO_DATE_RE.search(_element_text(child))
+                    if match:
+                        publish_year = match.group(1)
+                        break
+
+    if not title:
+        for elem in root.iter():
+            if _local_name(elem.tag) == "book-title":
+                title = _element_text(elem)
+                if title:
+                    break
+
+    if date_value is None and publish_year is not None:
+        date_value = publish_year
 
     blocks: list[str] = []
     if title:
@@ -103,7 +127,7 @@ def _render_fb2_body(root: ET.Element) -> tuple[str, str | None, str]:
 
 
 def _strip_xml_encoding_decl(xml_text: str) -> str:
-    return _XML_DECL_ENCODING_RE.sub(r"\1", xml_text, count=1)
+    return _XML_DECL_ENCODING_RE.sub(r"\1", xml_text.lstrip(), count=1)
 
 
 class LocalFileConnector:
@@ -193,7 +217,8 @@ class LocalFileConnector:
                         item_id = elem.attrib.get("id")
                         href = elem.attrib.get("href")
                         if item_id and href:
-                            resolved = posixpath.normpath(posixpath.join(opf_dir, href))
+                            clean_href = unquote(href.split("#", 1)[0]).lstrip("/")
+                            resolved = posixpath.normpath(posixpath.join(opf_dir, clean_href))
                             manifest_map[item_id] = resolved
                     elif tag == "itemref":
                         idref = elem.attrib.get("idref")
@@ -313,12 +338,21 @@ class LocalFileConnector:
                         raw_bytes,
                         encoding_hint=encoding_hint,
                     )
+                    explicit_title = ""
+                    if file_path.suffix.lower() == ".md":
+                        heading_match = re.search(
+                            r"^#{1,6}\s+(.+)$",
+                            decoded.text,
+                            flags=re.MULTILINE,
+                        )
+                        if heading_match:
+                            explicit_title = heading_match.group(1).strip()
                     doc = self.html_normalizer.normalize_text(
                         decoded.text,
                         source_url=source_url,
                         encoding_detected=decoded.encoding_detected,
                         raw_bytes_len=len(raw_bytes),
-                        title=file_path.stem,
+                        title=explicit_title or file_path.stem,
                         technical_format="local_file",
                     )
 

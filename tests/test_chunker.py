@@ -128,3 +128,19 @@ def test_chunker_handles_headingless_empty_and_tampered_hash_docs() -> None:
     long_chunks = tight_chunker.chunk_document(doc_long)
     assert len(long_chunks) >= 4
     assert all(c.verify_against(long_token) for c in long_chunks)
+
+
+def test_chunker_respects_commonmark_closing_fence_without_info_string() -> None:
+    md = (
+        "# Real Heading\n\n"
+        "```markdown\n"
+        "```python\n"
+        "# Still inside code fence because closing fences cannot carry info strings\n"
+        "```\n\n"
+        "After the fenced code block."
+    )
+    doc = _make_doc(md)
+    chunks = HierarchicalMarkdownChunker(max_chars=500, overlap_chars=50).chunk_document(doc)
+    assert len(chunks) == 1
+    assert chunks[0].citation.heading_path == ["Real Heading"]
+    assert chunks[0].verify_against(md) is True

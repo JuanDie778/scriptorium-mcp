@@ -9,7 +9,11 @@ from typing import Any, Literal
 
 from mcp.server.mcpserver import MCPServer
 
-from scriptorium.extract.axes import extract_axes_evidence
+from scriptorium.extract.axes import (
+    AxisDefinition,
+    extract_axes_evidence,
+    parse_axes_yaml_text,
+)
 from scriptorium.index.embedder import (
     DEFAULT_EMBEDDING_MODEL,
     Embedder,
@@ -20,6 +24,7 @@ from scriptorium.retrieve.hybrid import (
     CorpusNotFoundError,
     HybridRetriever,
     SpanVerificationError,
+    discover_persisted_corpora,
     list_persisted_corpora,
 )
 
@@ -36,11 +41,29 @@ def _resolve_corpus_dir(data_root: Path, corpus_id: str) -> Path:
         candidate.relative_to(root_resolved)
     except ValueError as exc:
         raise CorpusNotFoundError(f"Invalid corpus path: '{corpus_id}'.") from exc
-    if not (candidate / "corpus_info.json").exists():
-        raise CorpusNotFoundError(
-            f"Indexed corpus '{corpus_id}' not found under '{data_root}'."
-        )
-    return candidate
+    if (candidate / "corpus_info.json").exists():
+        return candidate
+
+    # Fallback: match corpus_info.json 'id' when directory name differs from corpus_id.
+    for discovered_dir, info in discover_persisted_corpora(root_resolved):
+        if info.id == corpus_id:
+            return discovered_dir
+
+    raise CorpusNotFoundError(
+        f"Indexed corpus '{corpus_id}' not found under '{data_root}'."
+    )
+
+
+def _axis_error_labels(axes: list[str | dict[str, Any]] | str) -> list[str]:
+    if isinstance(axes, str):
+        return []
+    labels: list[str] = []
+    for item in axes:
+        if isinstance(item, str):
+            labels.append(item)
+        elif isinstance(item, dict) and item.get("name"):
+            labels.append(str(item["name"]))
+    return labels
 
 
 def create_server(
@@ -72,8 +95,7 @@ def create_server(
 
     retriever_cache: dict[str, tuple[int, HybridRetriever]] = {}
 
-    def _get_retriever(corpus_id: str) -> HybridRetriever:
-        corpus_path = _resolve_corpus_dir(corpora_root, corpus_id)
+    def _get_retriever_for_path(corpus_path: Path) -> HybridRetriever:
         mtime_ns = (corpus_path / "corpus_info.json").stat().st_mtime_ns
         cache_key = str(corpus_path)
         cached = retriever_cache.get(cache_key)
@@ -83,6 +105,10 @@ def create_server(
                 HybridRetriever(corpus_path, embedder=active_embedder),
             )
         return retriever_cache[cache_key][1]
+
+    def _get_retriever(corpus_id: str) -> HybridRetriever:
+        corpus_path = _resolve_corpus_dir(corpora_root, corpus_id)
+        return _get_retriever_for_path(corpus_path)
 
     mcp = MCPServer("scriptorium")
 
@@ -170,6 +196,14 @@ def create_server(
                 "error": str(exc),
                 "results": [],
             }
+        except ValueError as exc:
+            return {
+                "status": "invalid_request",
+                "corpus": corpus,
+                "query": query,
+                "error": str(exc),
+                "results": [],
+            }
 
     @mcp.tool()
     def get_source(
@@ -191,14 +225,13 @@ def create_server(
             }
 
         try:
-            target_corpora: list[str]
+            target_paths: list[Path]
             if corpus:
-                _resolve_corpus_dir(corpora_root, corpus)
-                target_corpora = [corpus]
+                target_paths = [_resolve_corpus_dir(corpora_root, corpus)]
             else:
-                target_corpora = [c.id for c in list_persisted_corpora(corpora_root)]
+                target_paths = [path for path, _ in discover_persisted_corpora(corpora_root)]
 
-            if not target_corpora:
+            if not target_paths:
                 return {
                     "status": "not_found",
                     "chunk_id": chunk_id,
@@ -206,8 +239,8 @@ def create_server(
                     "error": f"No indexed corpora found under '{corpora_root}'.",
                 }
 
-            for corpus_id in target_corpora:
-                retriever = _get_retriever(corpus_id)
+            for corpus_path in target_paths:
+                retriever = _get_retriever_for_path(corpus_path)
                 found = retriever.get_source(
                     chunk_id=chunk_id,
                     doc_id=doc_id,
@@ -241,13 +274,14 @@ def create_server(
     @mcp.tool()
     def extract_axes(
         corpus: str,
-        axes: list[str],
+        axes: list[str | dict[str, Any]] | str,
         k: int = 5,
         mode: Literal["hybrid", "dense", "lexical"] = "hybrid",
         lang: str | None = None,
     ) -> dict[str, Any]:
-        """Gather structured evidence grouped across user-defined analytical axes."""
-        if not axes:
+        """Gather structured evidence grouped across user-defined axes (list, dicts, or YAML)."""
+        axis_labels = _axis_error_labels(axes)
+        if not axes or (isinstance(axes, str) and not axes.strip()):
             return {
                 "status": "invalid_request",
                 "corpus": corpus,
@@ -259,15 +293,30 @@ def create_server(
             return {
                 "status": "invalid_request",
                 "corpus": corpus,
-                "axes": axes,
-                "evidence_by_axis": {axis: [] for axis in axes},
+                "axes": axis_labels,
+                "evidence_by_axis": {label: [] for label in axis_labels},
                 "error": "Parameter 'k' must be >= 1.",
             }
         try:
+            parsed_input: list[str | dict[str, Any] | AxisDefinition]
+            if isinstance(axes, str):
+                parsed_input = list(parse_axes_yaml_text(axes))
+                if not parsed_input:
+                    return {
+                        "status": "invalid_request",
+                        "corpus": corpus,
+                        "axes": [],
+                        "evidence_by_axis": {},
+                        "error": "Provide at least one analytical axis.",
+                    }
+                axis_labels = [ax.name for ax in parsed_input if isinstance(ax, AxisDefinition)]
+            else:
+                parsed_input = list(axes)
+
             retriever = _get_retriever(corpus)
             extracted = extract_axes_evidence(
                 retriever,
-                axes,
+                parsed_input,
                 k=k,
                 mode=mode,
                 lang=lang,
@@ -277,32 +326,32 @@ def create_server(
             return {
                 "status": "not_found",
                 "corpus": corpus,
-                "axes": axes,
-                "evidence_by_axis": {axis: [] for axis in axes},
+                "axes": axis_labels,
+                "evidence_by_axis": {label: [] for label in axis_labels},
                 "error": str(exc),
             }
         except EmbeddingModelMismatchError as exc:
             return {
                 "status": "embedding_mismatch",
                 "corpus": corpus,
-                "axes": axes,
-                "evidence_by_axis": {axis: [] for axis in axes},
+                "axes": axis_labels,
+                "evidence_by_axis": {label: [] for label in axis_labels},
                 "error": str(exc),
             }
         except SpanVerificationError as exc:
             return {
                 "status": "verification_failed",
                 "corpus": corpus,
-                "axes": axes,
-                "evidence_by_axis": {axis: [] for axis in axes},
+                "axes": axis_labels,
+                "evidence_by_axis": {label: [] for label in axis_labels},
                 "error": str(exc),
             }
-        except ValueError as exc:
+        except (ValueError, TypeError) as exc:
             return {
                 "status": "invalid_request",
                 "corpus": corpus,
-                "axes": axes,
-                "evidence_by_axis": {axis: [] for axis in axes},
+                "axes": axis_labels,
+                "evidence_by_axis": {label: [] for label in axis_labels},
                 "error": str(exc),
             }
 

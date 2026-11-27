@@ -57,15 +57,25 @@ def _split_markdown_sections(markdown: str) -> list[_SectionSpan]:
         fence_match = _FENCE_RE.match(stripped)
         if fence_match:
             marker = fence_match.group(1)
+            trailing = stripped[fence_match.end() :]
             if not in_fence:
-                in_fence = True
-                fence_char = marker[0]
-                fence_len = len(marker)
-            elif marker[0] == fence_char and len(marker) >= fence_len:
+                # CommonMark: backtick opening fence info strings cannot contain backticks.
+                if marker[0] == "`" and "`" in trailing:
+                    pass
+                else:
+                    in_fence = True
+                    fence_char = marker[0]
+                    fence_len = len(marker)
+                    continue
+            elif (
+                marker[0] == fence_char
+                and len(marker) >= fence_len
+                and trailing.strip() == ""
+            ):
                 in_fence = False
                 fence_char = ""
                 fence_len = 0
-            continue
+                continue
 
         if in_fence:
             continue

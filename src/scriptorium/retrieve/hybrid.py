@@ -50,19 +50,29 @@ def load_corpus_info(corpus_dir: Path) -> CorpusInfo:
     return CorpusInfo.model_validate_json(info_path.read_text(encoding="utf-8"))
 
 
-def list_persisted_corpora(data_root: Path) -> list[CorpusInfo]:
-    """Discover all indexed corpora under data_root containing a valid corpus_info.json."""
+def discover_persisted_corpora(data_root: Path) -> list[tuple[Path, CorpusInfo]]:
+    """Discover valid indexed corpora as (corpus_dir, CorpusInfo), skipping malformed entries."""
     root = Path(data_root)
     if not root.exists():
         return []
-    corpora: list[CorpusInfo] = []
+    discovered: list[tuple[Path, CorpusInfo]] = []
     for child in sorted(root.iterdir()):
         if not child.is_dir():
             continue
         info_file = child / "corpus_info.json"
-        if info_file.exists():
-            corpora.append(CorpusInfo.model_validate_json(info_file.read_text(encoding="utf-8")))
-    return corpora
+        if not info_file.exists():
+            continue
+        try:
+            info = CorpusInfo.model_validate_json(info_file.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            continue
+        discovered.append((child, info))
+    return discovered
+
+
+def list_persisted_corpora(data_root: Path) -> list[CorpusInfo]:
+    """Discover all indexed corpora under data_root containing a valid corpus_info.json."""
+    return [info for _, info in discover_persisted_corpora(data_root)]
 
 
 def validate_embedder_against_corpus_info(info: CorpusInfo, embedder: Embedder) -> None:
@@ -150,7 +160,6 @@ class HybridRetriever:
         self._bm25 = BM25LexicalStore(self.corpus_dir / "bm25")
         self._bm25.load()
         self._chroma: ChromaVectorStore | None = None
-        self._doc_body_cache: dict[str, str] = {}
 
     def _get_chroma(self) -> ChromaVectorStore:
         if self.embedder is None:
@@ -165,20 +174,40 @@ class HybridRetriever:
             )
         return self._chroma
 
-    def _load_doc_body(self, doc_id: str) -> str:
-        if doc_id not in self._doc_body_cache:
-            md_path = self.corpus_dir / "normalized" / f"{doc_id}.md"
-            if not md_path.exists():
-                raise SpanVerificationError(
-                    f"Normalized source document missing for doc_id='{doc_id}': {md_path}"
-                )
-            _, body = parse_markdown_file(md_path.read_text(encoding="utf-8"))
-            self._doc_body_cache[doc_id] = body
-        return self._doc_body_cache[doc_id]
+    def _load_doc_body(
+        self,
+        doc_id: str,
+        *,
+        call_cache: dict[str, str] | None = None,
+    ) -> str:
+        """Read normalized document body fresh from disk with path-traversal guard."""
+        if call_cache is not None and doc_id in call_cache:
+            return call_cache[doc_id]
+        norm_root = (self.corpus_dir / "normalized").resolve()
+        md_path = (norm_root / f"{doc_id}.md").resolve()
+        try:
+            md_path.relative_to(norm_root)
+        except ValueError as exc:
+            raise SpanVerificationError(
+                f"Invalid normalized document path for doc_id='{doc_id}'."
+            ) from exc
+        if not md_path.exists():
+            raise SpanVerificationError(
+                f"Normalized source document missing for doc_id='{doc_id}': {md_path}"
+            )
+        _, body = parse_markdown_file(md_path.read_text(encoding="utf-8"))
+        if call_cache is not None:
+            call_cache[doc_id] = body
+        return body
 
-    def verify_result(self, result: SearchResult) -> bool:
+    def verify_result(
+        self,
+        result: SearchResult,
+        *,
+        call_cache: dict[str, str] | None = None,
+    ) -> bool:
         """Verify sha256(doc) and doc[char_start:char_end] == result.text on disk."""
-        body = self._load_doc_body(result.citation.doc_id)
+        body = self._load_doc_body(result.citation.doc_id, call_cache=call_cache)
         chunk = Chunk(chunk_id=result.chunk_id, text=result.text, citation=result.citation)
         return chunk.verify_against(body)
 
@@ -234,8 +263,9 @@ class HybridRetriever:
             raise ValueError(f"Unsupported retrieval mode: {mode}")
 
         if verify_spans:
+            call_cache: dict[str, str] = {}
             for item in results:
-                if not self.verify_result(item):
+                if not self.verify_result(item, call_cache=call_cache):
                     raise SpanVerificationError(
                         f"Deterministic span verification failed for chunk '{item.chunk_id}' "
                         f"(doc_id='{item.citation.doc_id}')."

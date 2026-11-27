@@ -124,3 +124,52 @@ def test_clean_multilingual_utf8_has_zero_false_positives() -> None:
     assert res.is_quarantined is False
     assert res.double_mojibake_hits == 0
     assert res.replacement_char_count == 0
+
+
+def test_raw_fffd_triplets_mixed_with_cp1251_cannot_evade_quarantine() -> None:
+    # Mixed valid cp1251 prefix + 20 raw UTF-8 U+FFFD triplets (0xEF 0xBF 0xBD).
+    # Previously an unmonitored single-byte codec (e.g. cp874) could score higher and bypass Gate 1.
+    mixed_corrupt = "Текст: ".encode("cp1251") + (b"\xef\xbf\xbd" * 20)
+    norm = EncodingNormalizer()
+
+    with pytest.raises(EncodingDecodeError):
+        norm.decode_bytes(mixed_corrupt)
+
+    quarantined = norm.decode_bytes(mixed_corrupt, allow_quarantine=True)
+    assert quarantined.is_quarantined is True
+    assert quarantined.double_mojibake_hits >= 20
+    assert quarantined.confidence <= 0.35
+
+
+def test_quarantined_utf8_low_confidence_and_invalid_bom_quarantine() -> None:
+    norm = EncodingNormalizer()
+    corrupted_u8 = SAMPLE_RU.encode("cp1251").decode("utf-8", errors="replace").encode("utf-8")
+    dm_utf8 = corrupted_u8.decode("cp1251").encode("utf-8")
+
+    q = norm.decode_bytes(dm_utf8, allow_quarantine=True)
+    assert q.is_quarantined is True
+    assert q.confidence <= 0.35
+
+    bad_bom = codecs.BOM_UTF8 + b"\xff\xfe\xfd"
+    with pytest.raises(EncodingDecodeError):
+        norm.decode_bytes(bad_bom)
+    q_bom = norm.decode_bytes(bad_bom, allow_quarantine=True)
+    assert q_bom.is_quarantined is True
+    assert q_bom.confidence == 0.0
+
+
+@pytest.mark.parametrize("text", ["Дама с собачкой", "Привет мир", "Палата 6", "Ялта", "Чехов"])
+@pytest.mark.parametrize(
+    ("actual_enc", "fake_meta"),
+    [("cp1251", "utf-8"), ("koi8-r", "windows-1251")],
+)
+def test_short_mislabeled_cyrillic_html_recovers_exact_case(
+    text: str,
+    actual_enc: str,
+    fake_meta: str,
+) -> None:
+    html = f'<html><head><meta charset="{fake_meta}"></head><body><p>{text}</p></body></html>'
+    norm = EncodingNormalizer()
+    res = norm.decode_bytes(html.encode(actual_enc))
+    assert res.text == html
+    assert res.is_quarantined is False

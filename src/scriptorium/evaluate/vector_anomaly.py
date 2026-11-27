@@ -57,6 +57,16 @@ def check_vector_density_anomalies(
             passed=True,
         )
 
+    # Compute per-document chunk sequence order BEFORE strided sampling so distant
+    # same-document chunks sampled adjacently are never misclassified as adjacent overlap.
+    all_doc_positions: list[int] = []
+    seen_per_doc: dict[str, int] = {}
+    for ch in chunks:
+        doc_id = ch.citation.doc_id
+        pos = seen_per_doc.get(doc_id, 0)
+        all_doc_positions.append(pos)
+        seen_per_doc[doc_id] = pos + 1
+
     # Deterministic strided sampling if corpus exceeds max_sample for bounded CPU RAM.
     if total > max_sample:
         indices = np.linspace(0, total - 1, num=max_sample, dtype=int).tolist()
@@ -64,20 +74,12 @@ def check_vector_density_anomalies(
         indices = list(range(total))
 
     sampled_chunks = [chunks[i] for i in indices]
-    mat = np.asarray([embeddings[i] for i in indices], dtype=np.float32)
+    doc_positions = [all_doc_positions[i] for i in indices]
+    mat = np.asarray([embeddings[i] for i in indices], dtype=np.float64)
     norms = np.linalg.norm(mat, axis=1, keepdims=True)
     norms = np.where(norms == 0.0, 1.0, norms)
     unit = mat / norms
-    sim_matrix = unit @ unit.T
-
-    # Track per-document chunk sequence order so overlapping adjacent chunks are excluded.
-    doc_positions: list[int] = []
-    seen_per_doc: dict[str, int] = {}
-    for ch in sampled_chunks:
-        doc_id = ch.citation.doc_id
-        pos = seen_per_doc.get(doc_id, 0)
-        doc_positions.append(pos)
-        seen_per_doc[doc_id] = pos + 1
+    sim_matrix = np.clip(unit @ unit.T, -1.0, 1.0)
 
     # Inspect upper triangle only (i < j).
     upper_i, upper_j = np.where(np.triu(sim_matrix, k=1) > threshold)

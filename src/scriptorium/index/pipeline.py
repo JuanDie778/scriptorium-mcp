@@ -123,7 +123,7 @@ def run_index(
         all_chunks.extend(doc_chunks)
         guard.check_and_enforce(f"chunk:{doc.doc_id}")
 
-    # Persist into ChromaDB (idempotent upsert via deterministic chunk_id hashes).
+    # Persist into ChromaDB (idempotent upsert + stale-ID pruning so 0% ghost/duplicate vectors).
     chroma = ChromaVectorStore(
         target_dir / "chroma_db",
         active_embedder,
@@ -131,6 +131,7 @@ def run_index(
         resource_guard=guard,
     )
     embeddings = chroma.upsert_chunks(all_chunks)
+    chroma.prune_stale_ids({chunk.chunk_id for chunk in all_chunks})
 
     # Gate 5: Post-indexing vector-density anomaly check (cos > 0.99).
     anomaly_report = check_vector_density_anomalies(

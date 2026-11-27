@@ -95,6 +95,7 @@ def run_ingest(
 
     seen_urls: set[str] = set()
     seen_hashes: set[str] = set()
+    written_doc_ids: set[str] = set()
     manifest_records: list[dict[str, object]] = []
     languages: dict[str, int] = {}
 
@@ -150,12 +151,11 @@ def run_ingest(
         )
 
         for doc in outcome.documents:
-            raw_bytes_total += doc.raw_bytes_len
-
             if doc.normalized_url in seen_urls:
                 docs_duplicate_url += 1
                 continue
             seen_urls.add(doc.normalized_url)
+            raw_bytes_total += doc.raw_bytes_len
 
             if doc.content_hash in seen_hashes:
                 docs_duplicate_hash += 1
@@ -170,6 +170,7 @@ def run_ingest(
             md_path = normalized_dir / f"{doc.doc_id}.md"
             with md_path.open("w", encoding="utf-8", newline="\n") as fh:
                 fh.write(doc.to_markdown_file())
+            written_doc_ids.add(doc.doc_id)
 
             manifest_records.append(doc.to_manifest_record(relative_file_path=rel_path))
             docs_clean += 1
@@ -177,6 +178,11 @@ def run_ingest(
             languages[doc.lang] = languages.get(doc.lang, 0) + 1
 
             guard.check_and_enforce(f"persist:{doc.doc_id}")
+
+    # Remove stale normalized files from earlier ingest runs so deleted docs cannot linger on disk.
+    for existing_md in normalized_dir.glob("*.md"):
+        if existing_md.stem not in written_doc_ids:
+            existing_md.unlink()
 
     manifest_path = corpus_dir / "manifest.jsonl"
     with manifest_path.open("w", encoding="utf-8", newline="\n") as fh:

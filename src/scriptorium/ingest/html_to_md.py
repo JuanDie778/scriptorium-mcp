@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import html as html_lib
 import re
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -68,7 +69,7 @@ def normalize_url(url: str) -> str:
     else:
         netloc = hostname
 
-    path = re.sub(r"/{2,}", "/", parts.path or "/")
+    path = re.sub(r"(?<!:)/{2,}", "/", parts.path or "/")
     if path != "/" and path.endswith("/"):
         path = path.rstrip("/")
     if not path:
@@ -246,9 +247,15 @@ def _extract_published_date(soup: BeautifulSoup) -> str | None:
 
 
 def _strip_boilerplate_dom(soup: BeautifulSoup) -> None:
-    # Remove Wayback Machine injected banners and wrappers.
-    for elem in list(soup.select('[id^="wm-ipp"], [class*="wm-"], #donato, #playback')):
+    # Remove Wayback Machine injected banners and wrappers (#wm-ipp*, .wm-*, #donato, #playback).
+    for elem in list(soup.select('[id^="wm-ipp"], #donato, #playback')):
         elem.decompose()
+    for elem in list(soup.find_all(attrs={"class": True})):
+        classes = elem.get("class") or []
+        if isinstance(classes, str):
+            classes = classes.split()
+        if any(str(cls).startswith("wm-") for cls in classes):
+            elem.decompose()
     for tag_name in _NON_CONTENT_TAGS:
         for elem in list(soup.find_all(tag_name)):
             elem.decompose()
@@ -334,9 +341,9 @@ class HTMLToMarkdownNormalizer:
 
         title = (title_override or "").strip()
         if not title:
-            if soup.title and soup.title.string:
-                title = soup.title.string.strip()
-            else:
+            if soup.title:
+                title = soup.title.get_text(" ", strip=True)
+            if not title:
                 h1 = soup.find("h1")
                 if h1:
                     title = h1.get_text(" ", strip=True)
@@ -363,7 +370,7 @@ class HTMLToMarkdownNormalizer:
             ):
                 selected_html = summary_html
                 if h1_text and not summary_soup.find("h1"):
-                    selected_html = f"<h1>{h1_text}</h1>\n{selected_html}"
+                    selected_html = f"<h1>{html_lib.escape(h1_text)}</h1>\n{selected_html}"
         except Exception:
             selected_html = cleaned_body_html
 

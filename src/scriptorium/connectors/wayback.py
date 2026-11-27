@@ -25,6 +25,7 @@ _WAYBACK_URL_RE = re.compile(
     re.IGNORECASE,
 )
 CDX_ENDPOINT = "https://web.archive.org/cdx/search/cdx"
+RETRYABLE_STATUS_CODES: frozenset[int] = frozenset({429, 500, 502, 503, 504})
 
 
 def parse_wayback_url(uri: str) -> tuple[str | None, str]:
@@ -86,6 +87,28 @@ class WaybackConnector:
                 self.sleep_fn(self._min_cdx_delay - elapsed)
         self._last_cdx_ts = self.monotonic_fn()
 
+    def _get_with_retries(self, client: httpx.Client, url: str) -> httpx.Response:
+        attempts = self.scraping.retry_attempts + 1
+        last_exc: Exception | None = None
+        for attempt in range(attempts):
+            self._throttle_cdx()
+            try:
+                resp = client.get(url)
+                if resp.status_code in RETRYABLE_STATUS_CODES and attempt < attempts - 1:
+                    self.sleep_fn(0.5 * (2**attempt))
+                    continue
+                resp.raise_for_status()
+                return resp
+            except httpx.TransportError as exc:
+                last_exc = exc
+                if attempt < attempts - 1:
+                    self.sleep_fn(0.5 * (2**attempt))
+                    continue
+                raise
+        if last_exc is not None:
+            raise last_exc
+        raise RuntimeError(f"Failed to fetch Wayback URL: {url}")
+
     def lookup_first_seen_timestamp(
         self,
         client: httpx.Client,
@@ -99,13 +122,11 @@ class WaybackConnector:
         else:
             if self.offline_cache_only:
                 return None
-            self._throttle_cdx()
             query_url = (
                 f"{CDX_ENDPOINT}?url={quote(original_url, safe='')}"
                 "&output=json&filter=statuscode:200&limit=1"
             )
-            resp = client.get(query_url)
-            resp.raise_for_status()
+            resp = self._get_with_retries(client, query_url)
             payload = resp.json()
             self._cdx_cache_dir.mkdir(parents=True, exist_ok=True)
             cache_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
@@ -136,9 +157,7 @@ class WaybackConnector:
         if self.offline_cache_only:
             raise FileNotFoundError(f"Offline cache miss for Wayback snapshot {fetch_url}")
 
-        self._throttle_cdx()
-        resp = client.get(fetch_url)
-        resp.raise_for_status()
+        resp = self._get_with_retries(client, fetch_url)
         meta = {
             "fetch_url": fetch_url,
             "status_code": resp.status_code,
@@ -181,7 +200,12 @@ class WaybackConnector:
                 seen_urls.add(norm_orig)
 
                 try:
-                    cdx_ts = self.lookup_first_seen_timestamp(client, original_url)
+                    try:
+                        cdx_ts = self.lookup_first_seen_timestamp(client, original_url)
+                    except httpx.HTTPError:
+                        if url_ts is None:
+                            raise
+                        cdx_ts = None
                     fetch_ts = url_ts or cdx_ts
                     if not fetch_ts:
                         raise ValueError(f"No Wayback snapshot timestamp found for {original_url}")
@@ -197,15 +221,27 @@ class WaybackConnector:
                     # Archive date bound MUST always be tagged first_seen_archive (never published).
                     first_seen_ts = cdx_ts or fetch_ts
                     date_value = format_wayback_timestamp(first_seen_ts)
-                    doc = self.html_normalizer.normalize_html(
-                        decoded.text,
-                        source_url=fetch_url,
-                        encoding_detected=decoded.encoding_detected,
-                        raw_bytes_len=len(raw_bytes),
-                        technical_format=technical_format,
-                        date_value=date_value,
-                        date_source="first_seen_archive",
-                    )
+                    content_type = str(meta.get("content_type", "")).lower()
+                    if "text/plain" in content_type or "text/markdown" in content_type:
+                        doc = self.html_normalizer.normalize_text(
+                            decoded.text,
+                            source_url=fetch_url,
+                            encoding_detected=decoded.encoding_detected,
+                            raw_bytes_len=len(raw_bytes),
+                            technical_format=technical_format,
+                            date_value=date_value,
+                            date_source="first_seen_archive",
+                        )
+                    else:
+                        doc = self.html_normalizer.normalize_html(
+                            decoded.text,
+                            source_url=fetch_url,
+                            encoding_detected=decoded.encoding_detected,
+                            raw_bytes_len=len(raw_bytes),
+                            technical_format=technical_format,
+                            date_value=date_value,
+                            date_source="first_seen_archive",
+                        )
 
                     if doc.content_hash in seen_hashes:
                         outcome.duplicate_hashes += 1

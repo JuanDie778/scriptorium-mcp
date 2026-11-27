@@ -291,3 +291,114 @@ def test_wayback_connector_id_modifier_cdx_provenance_and_cache(tmp_path: Path) 
     assert len(outcome_cached.documents) == 1
     assert outcome_cached.documents[0].date_value == "2004-06-15"
     assert len(requested_urls) == count_before
+
+
+def test_local_file_connector_epub_encoded_href_fb2_docinfo_date_and_corrupt_archives(
+    tmp_path: Path,
+) -> None:
+    # 1. EPUB with URL-encoded hrefs & fragment where spine reverses alphabetical order
+    epub_path = tmp_path / "spine_order.epub"
+    container_xml = (
+        '<?xml version="1.0" encoding="utf-8"?>'
+        '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+        '<rootfiles><rootfile full-path="OEBPS/content.opf" '
+        'media-type="application/oebps-package+xml"/></rootfiles></container>'
+    )
+    opf_xml = (
+        '<?xml version="1.0" encoding="utf-8"?>'
+        '<package xmlns="http://www.idpf.org/2007/opf" version="2.0">'
+        '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+        "<dc:title>Encoded Href Book</dc:title></metadata>"
+        "<manifest>"
+        '<item id="c2" href="Chapter%202.xhtml" media-type="application/xhtml+xml"/>'
+        '<item id="c1" href="Chapter%201.xhtml#start" media-type="application/xhtml+xml"/>'
+        "</manifest>"
+        '<spine><itemref idref="c2"/><itemref idref="c1"/></spine></package>'
+    )
+    ch1_html = f"<html><body><h2>First</h2><p>{EN_PARAGRAPH}</p></body></html>"
+    ch2_html = f"<html><body><h2>Second</h2><p>{EN_PARAGRAPH}</p></body></html>"
+    with zipfile.ZipFile(epub_path, "w") as zf:
+        zf.writestr("META-INF/container.xml", container_xml)
+        zf.writestr("OEBPS/content.opf", opf_xml)
+        zf.writestr("OEBPS/Chapter 1.xhtml", ch1_html)
+        zf.writestr("OEBPS/Chapter 2.xhtml", ch2_html)
+
+    # 2. FB2 with ONLY <document-info><date> (conversion timestamp, NOT publication date -> Gate 3!)
+    fb2_docinfo_only = (
+        '<?xml version="1.0" encoding="utf-8"?>'
+        '<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">'
+        "<description>"
+        "<title-info><book-title>Рассказ без даты</book-title></title-info>"
+        '<document-info><date value="2024-05-01">2024-05-01</date></document-info>'
+        "</description>"
+        f"<body><section><p>{RU_PARAGRAPH}</p></section></body></FictionBook>"
+    )
+    (tmp_path / "nodate.fb2").write_text(fb2_docinfo_only, encoding="utf-8")
+
+    # 3. Markdown file with numeric filename & explicit H1 heading
+    (tmp_path / "001.md").write_text(f"# Real Story Title\n\n{EN_PARAGRAPH}\n", encoding="utf-8")
+
+    # 4. Malformed archives must be recorded cleanly in outcome.errors without raising
+    (tmp_path / "broken.epub").write_bytes(b"PK\x03\x04truncated")
+    (tmp_path / "broken.fb2.zip").write_bytes(b"not a zip")
+
+    connector = LocalFileConnector(html_normalizer=HTMLToMarkdownNormalizer(min_words=10))
+    outcome = connector.ingest_path(tmp_path)
+
+    assert len(outcome.errors) == 2
+    assert len(outcome.documents) == 3
+
+    epub_doc = next(d for d in outcome.documents if d.source_url.endswith("spine_order.epub"))
+    assert epub_doc.markdown.index("## Second") < epub_doc.markdown.index("## First")
+
+    fb2_doc = next(d for d in outcome.documents if d.source_url.endswith("nodate.fb2"))
+    assert fb2_doc.date_value is None
+    assert fb2_doc.date_source == "unknown"
+
+    md_doc = next(d for d in outcome.documents if d.source_url.endswith("001.md"))
+    assert md_doc.title == "Real Story Title"
+
+
+def test_wayback_connector_retries_transient_cdx_and_snapshot_errors(tmp_path: Path) -> None:
+    calls = {"cdx": 0, "snap": 0}
+    sleeps: list[float] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "/cdx/search/cdx" in url:
+            calls["cdx"] += 1
+            if calls["cdx"] == 1:
+                return httpx.Response(503, text="CDX Temporarily Unavailable")
+            return httpx.Response(200, text="[]", headers={"content-type": "application/json"})
+        if "20050101000000id_" in url:
+            calls["snap"] += 1
+            if calls["snap"] == 1:
+                return httpx.Response(429, text="Rate Limited")
+            return httpx.Response(
+                200,
+                text=f"<html><body><h1>Recovered</h1><p>{EN_PARAGRAPH}</p></body></html>",
+                headers={"content-type": "text/html"},
+            )
+        return httpx.Response(404)
+
+    scraping = ScrapingConfig(
+        politeness_delay_sec=0.0,
+        retry_attempts=2,
+        cache_dir=str(tmp_path / "cache"),
+        raw_dir=str(tmp_path / "raw"),
+    )
+    connector = WaybackConnector(
+        scraping,
+        html_normalizer=HTMLToMarkdownNormalizer(min_words=10),
+        transport=httpx.MockTransport(handler),
+        sleep_fn=sleeps.append,
+    )
+    outcome = connector.ingest_urls(
+        ["https://web.archive.org/web/20050101000000/https://example.org/old"]
+    )
+    assert len(outcome.errors) == 0
+    assert len(outcome.documents) == 1
+    assert calls["cdx"] == 2
+    assert calls["snap"] == 2
+    assert outcome.documents[0].date_value == "2005-01-01"
+    assert outcome.documents[0].date_source == "first_seen_archive"

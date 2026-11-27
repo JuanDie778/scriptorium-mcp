@@ -49,9 +49,17 @@ class AxisExtractionResult(BaseModel):
     summary: dict[str, Any]
 
 
-def load_axes_from_yaml(path: Path) -> list[AxisDefinition]:
-    """Load user-defined analytical axes from a YAML file (list, mapping, or structured schema)."""
-    raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+def parse_axes_yaml_text(
+    yaml_text: str,
+    *,
+    source_label: str = "inline YAML",
+) -> list[AxisDefinition]:
+    """Parse user-defined analytical axes from YAML text (list, mapping, or structured schema)."""
+    try:
+        raw = yaml.safe_load(yaml_text)
+    except yaml.YAMLError as exc:
+        raise ValueError(f"Invalid YAML axes definition ({source_label}): {exc}") from exc
+
     if isinstance(raw, list):
         return [_coerce_axis(item) for item in raw]
     if isinstance(raw, dict):
@@ -60,19 +68,30 @@ def load_axes_from_yaml(path: Path) -> list[AxisDefinition]:
         axes: list[AxisDefinition] = []
         for key, value in raw.items():
             if isinstance(value, str):
-                axes.append(AxisDefinition(name=str(key), queries=[value]))
+                axes.append(_coerce_axis({"name": str(key), "queries": [value]}))
             elif isinstance(value, list):
-                axes.append(AxisDefinition(name=str(key), queries=[str(q) for q in value]))
+                axes.append(_coerce_axis({"name": str(key), "queries": [str(q) for q in value]}))
             elif isinstance(value, dict):
-                axes.append(AxisDefinition.model_validate({"name": str(key), **value}))
+                axes.append(_coerce_axis({"name": str(key), **value}))
             else:
                 raise ValueError(f"Unsupported axis value for '{key}': {type(value).__name__}")
         return axes
-    raise ValueError(f"Expected YAML list or mapping for axes definition: {path}")
+    raise ValueError(f"Expected YAML list or mapping for axes definition: {source_label}")
+
+
+def load_axes_from_yaml(path: Path) -> list[AxisDefinition]:
+    """Load user-defined analytical axes from a YAML file (list, mapping, or structured schema)."""
+    file_path = Path(path)
+    return parse_axes_yaml_text(
+        file_path.read_text(encoding="utf-8"),
+        source_label=str(file_path),
+    )
 
 
 def _coerce_axis(item: str | dict[str, Any] | AxisDefinition) -> AxisDefinition:
     if isinstance(item, AxisDefinition):
+        if not item.name.strip():
+            raise ValueError("Axis name must not be empty.")
         if not item.queries:
             return item.model_copy(update={"queries": [item.name]})
         return item
@@ -83,6 +102,8 @@ def _coerce_axis(item: str | dict[str, Any] | AxisDefinition) -> AxisDefinition:
         return AxisDefinition(name=cleaned, queries=[cleaned])
     if isinstance(item, dict):
         axis = AxisDefinition.model_validate(item)
+        if not axis.name.strip():
+            raise ValueError("Axis name must not be empty.")
         if not axis.queries:
             axis = axis.model_copy(update={"queries": [axis.name]})
         return axis

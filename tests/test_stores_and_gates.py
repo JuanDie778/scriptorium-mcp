@@ -181,3 +181,86 @@ def test_gate6_bm25_stopwords_and_unicode_word_boundary_acronyms(tmp_path: Path)
     # Lowercase 'it' must NOT falsely match 'MCP' or 'IT' uppercase acronyms or noise stopword.
     it_upper_hits = reloaded.query("IT", k=3, lang="en")
     assert it_upper_hits == []
+
+
+def test_gate6_crosslingual_stopwords_underscores_and_uppercase_headings(tmp_path: Path) -> None:
+    # 1. Underscore-separated identifiers must NOT be dropped.
+    snake_tokens = tokenize_for_bm25("chekhov_bilingual_v1 char_start MCP_SERVER", lang="en")
+    assert "chekhov" in snake_tokens
+    assert "bilingual" in snake_tokens
+    assert "char" in snake_tokens
+    assert "start" in snake_tokens
+    assert f"{ACRONYM_PREFIX}MCP" in snake_tokens
+    assert "server" in snake_tokens
+
+    # Word-boundary acronym matching allows MCP_SERVER and standalone MCP, rejecting AMCP.
+    spans = match_acronym_boundaries("MCP_SERVER uses MCP and AMCP", "MCP")
+    assert len(spans) == 2
+
+    # 2. Cross-lingual query stopwords: EN query with lang="ru" doc filter must strip EN stopwords!
+    store = BM25LexicalStore(tmp_path / "bm25_cross")
+    chunks = [
+        _make_chunk(
+            "ru_noise",
+            "d_ru",
+            "В русском архиве упоминается слово the и with в сноске без собаки.",
+            "ru",
+        ),
+        _make_chunk(
+            "en_caps",
+            "d_en",
+            "# YALTA\n\nTHE LADY WITH THE DOG walked near the seafront.",
+            "en",
+        ),
+    ]
+    store.build_and_save(chunks)
+    assert store.query("the lady with the dog", k=5, lang="ru") == []
+
+    # 3. Uppercase headings remain searchable by lowercase queries.
+    caps_hits = store.query("yalta dog", k=5, lang="en")
+    assert len(caps_hits) == 1
+    assert caps_hits[0].chunk_id == "en_caps"
+
+
+def test_gate5_strided_sampling_preserves_original_doc_positions() -> None:
+    chunks = [_make_chunk(f"c{i}", "same_doc", f"unique paragraph {i}") for i in range(10)]
+    vecs: list[list[float]] = []
+    for i in range(10):
+        if i in (0, 9):
+            vecs.append([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+        else:
+            v = [0.0] * 8
+            v[(i % 7) + 1] = 1.0
+            vecs.append(v)
+
+    # Strided sampling with max_sample=2 selects indices [0, 9] which are NON-adjacent (0 vs 9).
+    report = check_vector_density_anomalies(chunks, vecs, threshold=0.99, max_sample=2)
+    assert report.passed is False
+    assert report.anomalous_pair_count == 1
+    assert set(report.anomalous_chunk_ids) == {"c0", "c9"}
+
+
+def test_sentence_transformer_wrapper_with_injected_fake_model() -> None:
+    import numpy as np
+
+    class _FakeModel:
+        def __init__(self, dim: int) -> None:
+            self._dim = dim
+            self.last_kwargs: dict[str, object] = {}
+
+        def get_sentence_embedding_dimension(self) -> int:
+            return self._dim
+
+        def encode(self, texts: list[str], **kwargs: object) -> np.ndarray:
+            self.last_kwargs = dict(kwargs)
+            return np.ones((len(texts), self._dim), dtype=np.float32)
+
+    emb = SentenceTransformerEmbedder(dimensions=16, distance_metric="cosine")
+    fake = _FakeModel(dim=16)
+    emb._model = fake
+    vecs = emb.embed_texts(["hello", "world"], batch_size=8)
+    assert len(vecs) == 2
+    assert len(vecs[0]) == 16
+    assert fake.last_kwargs["normalize_embeddings"] is True
+    assert fake.last_kwargs["convert_to_numpy"] is True
+    assert len(emb.embed_query("hello")) == 16

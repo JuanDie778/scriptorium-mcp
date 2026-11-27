@@ -276,3 +276,76 @@ def test_empty_corpus_index_and_search_handle_zero_chunks_cleanly(tmp_path: Path
     assert retriever.search("anything", mode="dense") == []
     assert retriever.search("anything", mode="lexical") == []
     assert verify_corpus_citations(corpus_dir)["verifiability_rate"] == 1.0
+
+
+def test_reindex_after_doc_deletion_and_chunk_change_prunes_stale_chroma_vectors(
+    tmp_path: Path,
+) -> None:
+    inputs_dir = tmp_path / "inputs"
+    inputs_dir.mkdir()
+    (inputs_dir / "lady_en.md").write_text(EN_DOC, encoding="utf-8", newline="\n")
+    (inputs_dir / "ward6_ru.md").write_text(RU_DOC, encoding="utf-8", newline="\n")
+
+    cfg_path = tmp_path / "prune.yaml"
+    cfg_path.write_text(
+        yaml.safe_dump(
+            {
+                "project": {"name": "prune", "version": "0.1.0", "corpus_id": "prune_v1"},
+                "targets": [{"name": "local", "uri": str(inputs_dir), "type": "files"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    corpus_dir = tmp_path / "corpora" / "prune_v1"
+
+    assert runner.invoke(
+        app, ["ingest", str(cfg_path), "--output-dir", str(corpus_dir), "--min-words", "10"]
+    ).exit_code == 0
+    assert runner.invoke(
+        app,
+        [
+            "index",
+            str(cfg_path),
+            "--output-dir",
+            str(corpus_dir),
+            "--embedder-backend",
+            "hash",
+            "--max-chars",
+            "260",
+            "--overlap-chars",
+            "30",
+        ],
+    ).exit_code == 0
+
+    # Delete Russian doc, re-ingest, and re-index with larger max_chars.
+    (inputs_dir / "ward6_ru.md").unlink()
+    assert runner.invoke(
+        app, ["ingest", str(cfg_path), "--output-dir", str(corpus_dir), "--min-words", "10"]
+    ).exit_code == 0
+    assert len(list((corpus_dir / "normalized").glob("*.md"))) == 1
+
+    assert runner.invoke(
+        app,
+        [
+            "index",
+            str(cfg_path),
+            "--output-dir",
+            str(corpus_dir),
+            "--embedder-backend",
+            "hash",
+            "--max-chars",
+            "500",
+            "--overlap-chars",
+            "30",
+        ],
+    ).exit_code == 0
+
+    report = json.loads((corpus_dir / "index_report.json").read_text(encoding="utf-8"))
+    assert report["chroma_vector_count"] == report["chunks_indexed"]
+    assert report["bm25_chunk_count"] == report["chunks_indexed"]
+
+    retriever = HybridRetriever(corpus_dir, embedder=DeterministicHashEmbedder())
+    dense_hits = retriever.search("больничный флигель Рагин", mode="dense", k=5)
+    assert all(hit.citation.lang == "en" for hit in dense_hits)
+    for hit in dense_hits:
+        assert retriever.get_source(chunk_id=hit.chunk_id) is not None

@@ -117,3 +117,29 @@ def test_markdown_frontmatter_roundtrip_preserves_exact_hash() -> None:
     assert meta["date_source"] == "published"
     assert meta["date_value"] == "1899"
     assert meta["technical_format"] == "book"
+
+
+def test_normalize_url_preserves_embedded_wayback_scheme() -> None:
+    wb = "https://web.archive.org/web/20050101000000id_/https://example.org/old/?utm_source=x"
+    assert normalize_url(wb) == "https://web.archive.org/web/20050101000000id_/https://example.org/old"
+
+
+def test_html_to_md_preserves_non_wayback_wm_substring_classes_and_escapes_h1() -> None:
+    html = """<html><head><title><span>Meta</span> Guide</title></head><body>
+    <header><h1>Fixing &lt;meta&gt; and &lt;b&gt;charset&lt;/b&gt; tags</h1></header>
+    <main><article class="newm-article">
+      <p>This is a long article paragraph explaining HTML charset headers and archival
+      normalization across legacy Russian encodings so readability selects this article cleanly.</p>
+      <p>Second paragraph confirms elements with class newm-article are not stripped as Wayback
+      toolbar wrappers while literal tag strings inside headings remain escaped.</p>
+    </article></main></body></html>"""
+    normalizer = HTMLToMarkdownNormalizer(min_words=10)
+    doc = normalizer.normalize_html(
+        html,
+        source_url="https://example.org/newm",
+        encoding_detected="utf-8",
+        raw_bytes_len=len(html.encode("utf-8")),
+    )
+    assert doc.title == "Meta Guide"
+    assert "newm-article are not stripped" in doc.markdown
+    assert "# Fixing <meta> and <b>charset</b> tags" in doc.markdown

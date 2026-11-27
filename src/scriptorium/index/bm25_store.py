@@ -343,8 +343,11 @@ STOPWORDS_BY_LANG: dict[str, frozenset[str]] = {
     ),
 }
 
-_UNICODE_WORD_RE = re.compile(r"(?<!\w)([^\W_]+)(?!\w)", re.UNICODE)
+_UNICODE_WORD_RE = re.compile(r"[^\W_]+", re.UNICODE)
+_ALPHA_RE = re.compile(r"[^\W\d_]+", re.UNICODE)
 _ACRONYM_RE = re.compile(r"^[A-ZА-ЯЁ][A-ZА-ЯЁ0-9]{1,5}$")
+_CYRILLIC_LANGS: frozenset[str] = frozenset({"ru", "uk", "bg", "mk", "sr", "be"})
+_LATIN_LANGS: frozenset[str] = frozenset({"en", "es", "fr", "de", "it", "pt", "nl", "pl"})
 ACRONYM_PREFIX = "__acr__"
 
 
@@ -357,11 +360,34 @@ def match_acronym_boundaries(text: str, acronym: str) -> list[tuple[int, int]]:
     """Find case-sensitive Unicode word-boundary spans for a short technical acronym."""
     if not acronym:
         return []
-    pattern = re.compile(rf"(?<!\w){re.escape(acronym)}(?!\w)", re.UNICODE)
+    pattern = re.compile(rf"(?<![^\W_]){re.escape(acronym)}(?![^\W_])", re.UNICODE)
     return [(m.start(), m.end()) for m in pattern.finditer(text)]
 
 
-def tokenize_for_bm25(text: str, *, lang: str | None = None) -> list[str]:
+def _detect_query_language(query_text: str, filter_lang: str | None = None) -> str:
+    """Detect query language for stopword stripping without conflating cross-lingual doc filters."""
+    alpha_chars = "".join(_ALPHA_RE.findall(query_text))
+    if len(alpha_chars) >= 20:
+        return detect_language(query_text)
+
+    if filter_lang:
+        fl = filter_lang.lower()
+        cyr = sum(1 for ch in alpha_chars if "\u0400" <= ch <= "\u04ff")
+        lat = sum(1 for ch in alpha_chars if ("A" <= ch <= "Z") or ("a" <= ch <= "z"))
+        if cyr > lat and fl in _CYRILLIC_LANGS:
+            return fl
+        if lat >= cyr and lat > 0 and fl in _LATIN_LANGS:
+            return fl
+
+    return detect_language(query_text)
+
+
+def tokenize_for_bm25(
+    text: str,
+    *,
+    lang: str | None = None,
+    is_query: bool = False,
+) -> list[str]:
     """Tokenize text with language-aware stopword stripping and case-aware acronym tokens."""
     raw_tokens = _UNICODE_WORD_RE.findall(text)
     if not raw_tokens:
@@ -375,12 +401,17 @@ def tokenize_for_bm25(text: str, *, lang: str | None = None) -> list[str]:
 
     emitted: list[str] = []
     for tok in raw_tokens:
+        lowered = tok.lower()
         if is_short_acronym(tok):
             # Case-aware acronym token: prevents 'IT'/'US'/'MCP' colliding with stopwords or words.
             emitted.append(f"{ACRONYM_PREFIX}{tok}")
+            # At index time, also emit lowercase non-stopword form so uppercase headings
+            # (e.g. '# YALTA', 'DOG') remain retrievable by lowercase queries while
+            # uppercase acronym queries ('IT', 'MCP') stay strictly case-sensitive.
+            if not is_query and lowered not in stopwords:
+                emitted.append(lowered)
             continue
 
-        lowered = tok.lower()
         if lowered in stopwords:
             continue
         emitted.append(lowered)
@@ -461,7 +492,8 @@ class BM25LexicalStore:
         if self._retriever is None or not self._chunks or k <= 0 or not query_text.strip():
             return []
 
-        query_tokens = tokenize_for_bm25(query_text, lang=lang)
+        query_lang = _detect_query_language(query_text, filter_lang=lang)
+        query_tokens = tokenize_for_bm25(query_text, lang=query_lang, is_query=True)
         if not query_tokens:
             return []
 

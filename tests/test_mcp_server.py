@@ -207,23 +207,123 @@ def test_mcp_tools_end_to_end_in_process_and_error_guards(tmp_path: Path) -> Non
     )
     assert mismatch["status"] == "embedding_mismatch"
 
-    # 7. Disk tampering triggers verification_failed via MCP
+    # 7. Disk tampering triggers verification_failed immediately on the SAME live MCP server!
     md_file = corpus_dir / "normalized" / f"{top['citation']['doc_id']}.md"
     md_file.write_text(
         md_file.read_text(encoding="utf-8") + "\nTAMPERED_BYTE",
         encoding="utf-8",
         newline="\n",
     )
-    tampered_server = create_server(data_dir=data_root, embedder=DeterministicHashEmbedder())
-    tampered = _parse_tool_result(
+    tampered_same_server = _parse_tool_result(
         asyncio.run(
-            tampered_server.call_tool(
+            server.call_tool(
                 "get_source",
                 {"chunk_id": top["chunk_id"]},
             )
         )
     )
-    assert tampered["status"] == "verification_failed"
+    assert tampered_same_server["status"] == "verification_failed"
+
+    tampered_search_same_server = _parse_tool_result(
+        asyncio.run(
+            server.call_tool(
+                "search",
+                {"query": "Yalta white Pomeranian dog", "corpus": "chekhov_test_v1", "lang": "en"},
+            )
+        )
+    )
+    assert tampered_search_same_server["status"] == "verification_failed"
+
+
+def test_mcp_structured_and_yaml_axes_plus_multi_corpus_and_custom_dir_resolution(
+    tmp_path: Path,
+) -> None:
+    data_root = tmp_path / "corpora"
+    _create_persisted_corpus(data_root, corpus_id="corpus_alpha")
+
+    # Second corpus placed in a folder whose name differs from corpus_info.id!
+    raw_dir = tmp_path / "inputs_custom"
+    raw_dir.mkdir()
+    (raw_dir / "lady.md").write_text(EN_TEXT, encoding="utf-8", newline="\n")
+    custom_cfg = ScriptoriumConfig.model_validate(
+        {
+            "project": {"name": "custom", "version": "0.1.0", "corpus_id": "logical_beta_v1"},
+            "targets": [{"name": "local", "uri": str(raw_dir), "type": "files"}],
+        }
+    )
+    custom_dir = data_root / "custom_folder_beta"
+    run_ingest(custom_cfg, output_dir=custom_dir, min_words=10)
+    run_index(custom_cfg, corpus_dir=custom_dir, embedder=DeterministicHashEmbedder())
+
+    # Sibling malformed corpus_info.json must NOT crash list_corpora or get_source.
+    broken_dir = data_root / "broken_dir"
+    broken_dir.mkdir()
+    (broken_dir / "corpus_info.json").write_text("{corrupt json", encoding="utf-8")
+
+    server = create_server(data_dir=data_root, embedder=DeterministicHashEmbedder())
+
+    listed = _parse_tool_result(asyncio.run(server.call_tool("list_corpora", {})))
+    assert listed["status"] == "ok"
+    assert {c["id"] for c in listed["corpora"]} == {"corpus_alpha", "logical_beta_v1"}
+
+    # Search and get_source resolve logical_beta_v1 cleanly despite custom folder name.
+    found = _parse_tool_result(
+        asyncio.run(
+            server.call_tool(
+                "search",
+                {"query": "Pomeranian dog", "corpus": "logical_beta_v1", "mode": "hybrid"},
+            )
+        )
+    )
+    assert found["status"] == "ok"
+    assert found["count"] >= 1
+    beta_chunk_id = found["results"][0]["chunk_id"]
+
+    src = _parse_tool_result(
+        asyncio.run(server.call_tool("get_source", {"chunk_id": beta_chunk_id}))
+    )
+    assert src["status"] == "ok"
+    assert src["corpus"] == "logical_beta_v1"
+
+    # Structured dict axes via MCP
+    dict_axes = _parse_tool_result(
+        asyncio.run(
+            server.call_tool(
+                "extract_axes",
+                {
+                    "corpus": "corpus_alpha",
+                    "axes": [
+                        {
+                            "name": "protocol_axis",
+                            "queries": ["MCP retrieval engine", "CDX snapshot provenance"],
+                            "acronyms": ["MCP", "CDX"],
+                            "lang": "en",
+                        }
+                    ],
+                    "k": 2,
+                },
+            )
+        )
+    )
+    assert dict_axes["status"] == "ok"
+    assert dict_axes["summary"]["axes_with_evidence"] == 1
+    assert "MCP" in dict_axes["evidence_by_axis"]["protocol_axis"][0]["acronym_matches"]
+
+    # Inline YAML axes string via MCP
+    yaml_axes = _parse_tool_result(
+        asyncio.run(
+            server.call_tool(
+                "extract_axes",
+                {
+                    "corpus": "corpus_alpha",
+                    "axes": "seafront:\n  - Yalta Pomeranian dog\nward:\n  - больничный флигель\n",
+                    "k": 2,
+                },
+            )
+        )
+    )
+    assert yaml_axes["status"] == "ok"
+    assert yaml_axes["summary"]["axes_with_evidence"] == 2
 
 
 def test_mcp_cli_serve_real_stdio_e2e(tmp_path: Path) -> None:
