@@ -11,6 +11,7 @@ import typer
 
 from scriptorium import __version__
 from scriptorium.core.config import load_config
+from scriptorium.ingest.pipeline import run_ingest
 from scriptorium.mcp.server import run_server
 
 app = typer.Typer(
@@ -54,12 +55,45 @@ def serve() -> None:
 
 
 @app.command()
-def ingest(config_path: ConfigArg) -> None:
-    """Ingest and normalize configured sources (available in Milestone M1)."""
+def ingest(
+    config_path: ConfigArg,
+    output_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--output-dir",
+            help="Corpus output directory (default: data/corpora/<corpus_id>).",
+        ),
+    ] = None,
+    min_words: Annotated[
+        int,
+        typer.Option(
+            "--min-words",
+            min=0,
+            help="Minimum word count threshold; shorter docs are stubs.",
+        ),
+    ] = 50,
+    offline_cache_only: Annotated[
+        bool,
+        typer.Option(
+            "--offline-cache-only",
+            help="Read cached web/wayback payloads only without making network requests.",
+        ),
+    ] = False,
+) -> None:
+    """Ingest and normalize configured sources into UTF-8 Markdown, manifest, and report."""
     cfg = load_config(config_path)
+    report = run_ingest(
+        cfg,
+        output_dir=output_dir,
+        min_words=min_words,
+        offline_cache_only=offline_cache_only,
+        config_base_dir=config_path.resolve().parent,
+    )
     typer.echo(
-        f"[M1 stub] Ingestion for corpus '{cfg.project.corpus_id}' "
-        f"({len(cfg.targets)} targets) is scheduled for Milestone M1."
+        f"Ingested corpus '{report.corpus_id}' -> {report.output_dir} | "
+        f"clean={report.docs_clean} stubs={report.docs_stubs} "
+        f"dup_url={report.docs_duplicate_url} dup_hash={report.docs_duplicate_hash} "
+        f"quarantined={report.docs_quarantined} peak_rss_mb={report.peak_rss_mb:.2f}"
     )
 
 
