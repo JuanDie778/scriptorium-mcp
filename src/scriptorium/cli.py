@@ -53,9 +53,32 @@ def validate_config(config_path: ConfigArg) -> None:
 
 
 @app.command()
-def serve() -> None:
+def serve(
+    data_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--data-dir",
+            help="Base directory containing persisted corpora (default: data/corpora).",
+        ),
+    ] = None,
+    embedder_backend: Annotated[
+        Literal["sentence-transformers", "hash"] | None,
+        typer.Option(
+            "--embedder-backend",
+            help="Embedding backend ('sentence-transformers' for production, 'hash' for offline).",
+        ),
+    ] = None,
+    embedding_model: Annotated[
+        str,
+        typer.Option("--embedding-model", help="Embedding model identifier."),
+    ] = DEFAULT_EMBEDDING_MODEL,
+) -> None:
     """Start the read-only Scriptorium MCP server over stdio."""
-    run_server()
+    run_server(
+        data_dir=data_dir,
+        embedder_backend=embedder_backend,
+        embedding_model=embedding_model,
+    )
 
 
 @app.command()
