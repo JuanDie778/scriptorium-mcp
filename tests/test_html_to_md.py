@@ -125,7 +125,7 @@ def test_normalize_url_preserves_embedded_wayback_scheme() -> None:
 
 
 def test_html_to_md_preserves_non_wayback_wm_substring_classes_and_escapes_h1() -> None:
-    html = """<html><head><title><span>Meta</span> Guide</title></head><body>
+    html = """<html><head><title>Meta Guide</title></head><body>
     <header><h1>Fixing &lt;meta&gt; and &lt;b&gt;charset&lt;/b&gt; tags</h1></header>
     <main><article class="newm-article">
       <p>This is a long article paragraph explaining HTML charset headers and archival
