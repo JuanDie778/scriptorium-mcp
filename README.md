@@ -81,14 +81,14 @@ Scriptorium originated from an archival research commission spanning multi-forma
 
 ### Layer 2 — Reproducible Public-Domain Benchmark (`chekhov_bilingual_v1`)
 > [!IMPORTANT]
-> The repository is currently at **Milestone M0.5 (Narrative & M1 Blueprint)**. Automated benchmark numbers will be published in `docs/benchmarks.md` as Milestones M1–M4 are completed using public-domain Anton Chekhov stories (**Wikisource RU** + **Project Gutenberg EN**), allowing anyone to audit every metric on clean open text.
+> The repository is currently at **Milestone M3 (Read-Only MCP Integration)**. Automated retrieval benchmark numbers (`chekhov_bilingual_v1`) will be published in `docs/benchmarks.md` in Milestone M4 using public-domain Anton Chekhov stories (**Wikisource RU** + **Project Gutenberg EN**), allowing anyone to audit every metric on clean open text.
 
 | Benchmark Dimension | Metric | Baseline Comparison | Status |
 |---|---|---|---|
-| **Retrieval Quality** | `Recall@5`, `Recall@10`, `MRR@10` | BM25-only (with stopwords) vs. Dense-only vs. Hybrid (RRF), monolingual & cross-lingual | Planned (M2 / M4) |
-| **Citation Verifiability** | Deterministic exact-span & `sha256` match rate | Target: `100%` verifiable spans | Contract implemented (M0/M0.5); full corpus check in M2 |
-| **ETL Encoding & Corruption Resilience** | Exact-match recovery rate, CER & double-mojibake recall | Naive UTF-8 replacement vs. raw `chardet` vs. Scriptorium on synthetic `cp1251`/`koi8-r`/double-mojibake fixtures | Blueprint in [`docs/M1_PLAN.md`](docs/M1_PLAN.md); implementation in M1 |
-| **Hardware Efficiency** | Process RSS peak RAM, pages/min on CPU, index disk footprint | Local CPU-only, `$0` API cost | Planned (M1 / M4) |
+| **Retrieval Quality** | `Recall@5`, `Recall@10`, `MRR@10` | BM25-only (with stopwords) vs. Dense-only vs. Hybrid (RRF), monolingual & cross-lingual | Pipeline implemented (M2); full evaluation in M4 |
+| **Citation Verifiability** | Deterministic exact-span & `sha256` match rate | Target: `100%` verifiable spans | Enforced & verified in offline suite (M2/M3); full corpus check in M4 |
+| **ETL Encoding & Corruption Resilience** | Exact-match recovery rate, CER & double-mojibake recall | Naive UTF-8 replacement vs. raw `chardet` vs. Scriptorium on synthetic `cp1251`/`koi8-r`/double-mojibake fixtures | Implemented (`etl_benchmark.py`, 100% recovery & recall on synthetic suite) |
+| **Hardware Efficiency** | Process RSS peak RAM, pages/min on CPU, index disk footprint | Local CPU-only, `$0` API cost | `ResourceGuard` active (M1/M2); full corpus metrics in M4 |
 
 ---
 
@@ -131,9 +131,9 @@ Configure your MCP client (Antigravity, Claude Code, Cursor, etc.) to launch the
 
 - [x] **M0 — Scaffold:** Package structure, `Citation` & `Chunk` contracts, config validation, read-only MCP server skeleton, pytest & GitHub Actions CI.
 - [x] **M0.5 — Narrative Alignment & M1 Blueprint:** Two-layer validation narrative, extended `Citation`/`CorpusInfo` provenance contracts, six field-tested engineering gates, [`docs/M1_PLAN.md`](docs/M1_PLAN.md), and Node 24 CI.
-- [ ] **M1 — Resilient Ingestion:** `files`, `web`, and `wayback` connectors, process-RSS `ResourceGuard`, strict encoding + double-mojibake guard, HTML→Markdown converter, and ETL CER benchmark.
-- [ ] **M2 — Indexing & Hybrid Retrieval:** Hierarchical offset-preserving chunker (`chunk_id` hashes), hard embedding-model guard, ChromaDB + stopword-aware `bm25s`, RRF fusion, post-index vector anomaly check, and 100% citation verifiability.
-- [ ] **M3 — Full MCP Wiring:** End-to-end tool execution backed by persisted corpora + `SKILL.md` host verification.
+- [x] **M1 — Resilient Ingestion:** `files`, `web`, and `wayback` connectors, process-RSS `ResourceGuard`, strict encoding + double-mojibake guard, HTML→Markdown converter, and ETL CER benchmark.
+- [x] **M2 — Indexing & Hybrid Retrieval:** Hierarchical offset-preserving chunker (`chunk_id` hashes), hard embedding-model guard, ChromaDB + stopword-aware `bm25s`, RRF fusion, post-index vector anomaly check, and 100% citation verifiability.
+- [x] **M3 — Full MCP Wiring:** End-to-end tool execution backed by persisted corpora + `SKILL.md` host verification.
 - [ ] **M4 — Reproducible Evaluation & Demo:** `scriptorium-mcp demo` (Chekhov bilingual corpus), hybrid golden set, and published benchmarks (`docs/benchmarks.md`).
 - [ ] **M5 — Post-MVP Extensions:** Generic forum (phpBB/SMF) and blog connectors, optional LLM-as-a-Judge faithfulness suite, and published time-saved case study.
 

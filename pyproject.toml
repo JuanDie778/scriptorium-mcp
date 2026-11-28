@@ -44,6 +44,7 @@ dependencies = [
     "readability-lxml>=0.8.1",
     "scipy>=1.13.0",
     "sentence-transformers>=3.0.0",
+    "torch>=2.0.0",
     "typer>=0.12.0",
 ]
 
@@ -75,3 +76,13 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", marker = "sys_platform == 'linux'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
