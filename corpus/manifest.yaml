@@ -1,6 +1,468 @@
-# Reproducible Public-Domain Benchmark Corpus Manifest
-# Populated with pinned public-domain Chekhov sources in M1/M4.
+# Reproducible Public-Domain Benchmark Corpus Manifest (Milestone M4)
+# Parallel Russian originals (Wikisource, pinned oldid) and English translations
+# (Constance Garnett, Project Gutenberg) with multi-mirror failover and pinned SHA-256.
 corpus_id: "chekhov_bilingual_v1"
+version: "1.0.0"
 description: "Parallel Russian originals (Wikisource) and English Constance Garnett translations (Project Gutenberg) for cross-lingual retrieval and legacy encoding benchmarks."
 license: "Public Domain"
-sources: []
+
+raw_downloads:
+  # --- Project Gutenberg HTML volumes (Constance Garnett translations) ---
+  - artifact_id: "pg13409_html"
+    urls:
+      - "https://www.gutenberg.org/files/13409/13409-h/13409-h.htm"
+      - "https://www.mirrorservice.org/sites/ftp.ibiblio.org/pub/docs/books/gutenberg/1/3/4/0/13409/13409-h/13409-h.htm"
+    sha256: "376926fc5b01b7b24a75a18af03ee69032b17c5494043076ab7baed6b0f6b0a4"
+    encoding: "utf-8"
+
+  - artifact_id: "pg13415_html"
+    urls:
+      - "https://www.gutenberg.org/files/13415/13415-h/13415-h.htm"
+      - "https://www.mirrorservice.org/sites/ftp.ibiblio.org/pub/docs/books/gutenberg/1/3/4/1/13415/13415-h/13415-h.htm"
+    sha256: "70ceec95fb18f03b00d3fd2341f24283e09465f25b9a2a3371f87bcd44ad9aee"
+    encoding: "utf-8"
+
+  - artifact_id: "pg13416_html"
+    urls:
+      - "https://www.gutenberg.org/files/13416/13416-h/13416-h.htm"
+      - "https://www.mirrorservice.org/sites/ftp.ibiblio.org/pub/docs/books/gutenberg/1/3/4/1/13416/13416-h/13416-h.htm"
+    sha256: "5882e5d35d8d554e08b83fb11b75cca92657e72db8a376d2b25003fcc37654c7"
+    encoding: "utf-8"
+
+  - artifact_id: "pg13417_html"
+    urls:
+      - "https://www.gutenberg.org/files/13417/13417-h/13417-h.htm"
+      - "https://www.mirrorservice.org/sites/ftp.ibiblio.org/pub/docs/books/gutenberg/1/3/4/1/13417/13417-h/13417-h.htm"
+    sha256: "385af1899535b8e566249cc2826e9ac2319b28ff876514e1c21b368aa1c520f0"
+    encoding: "utf-8"
+
+  # --- Russian Wikisource pinned Parsoid HTML revisions (7 single-page works) ---
+  - artifact_id: "ru_ws_lady_with_the_dog"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/5736015/html"
+      - "https://ru.wikisource.org/api/rest_v1/page/html/%D0%94%D0%B0%D0%BC%D0%B0_%D1%81_%D1%81%D0%BE%D0%B1%D0%B0%D1%87%D0%BA%D0%BE%D0%B9_(%D0%A7%D0%B5%D1%85%D0%BE%D0%B2)/5736015"
+    sha256: "2544e6889d91108d029a7c3e8172a0656f68f9c5ad8726e3983ff6acd6d8a05a"
+    encoding: "utf-8"
+    oldid: 5736015
+    revision_sha1: "3690ceae33e1dfa187133dc3a16f1a1a06caac5e"
+    wikisource_title: "Дама с собачкой (Чехов)"
+
+  - artifact_id: "ru_ws_black_monk"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/5617586/html"
+      - "https://ru.wikisource.org/api/rest_v1/page/html/%D0%A7%D1%91%D1%80%D0%BD%D1%8B%D0%B9_%D0%BC%D0%BE%D0%BD%D0%B0%D1%85_(%D0%A7%D0%B5%D1%85%D0%BE%D0%B2)/5617586"
+    sha256: "26515d8efa5660926ad0e3127fd0c4efb3237961dd3688899123d8fce28faed6"
+    encoding: "utf-8"
+    oldid: 5617586
+    revision_sha1: "3f67de2500d4992a6ad6b86e26f3beb0849084ba"
+    wikisource_title: "Чёрный монах (Чехов)"
+
+  - artifact_id: "ru_ws_ionitch"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/5321162/html"
+      - "https://ru.wikisource.org/api/rest_v1/page/html/%D0%98%D0%BE%D0%BD%D1%8B%D1%87_(%D0%A7%D0%B5%D1%85%D0%BE%D0%B2)/5321162"
+    sha256: "a17278906b47f8544e33931292e2b24efd1c911ef1ec7112ec5ce8ff27791a1b"
+    encoding: "utf-8"
+    oldid: 5321162
+    revision_sha1: "d7e6d22ebfccd5c19a1cd256a8e329ee78074181"
+    wikisource_title: "Ионыч (Чехов)"
+
+  - artifact_id: "ru_ws_doctors_visit"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/5680736/html"
+      - "https://ru.wikisource.org/api/rest_v1/page/html/%D0%A1%D0%BB%D1%83%D1%87%D0%B0%D0%B9_%D0%B8%D0%B7_%D0%BF%D1%80%D0%B0%D0%BA%D1%82%D0%B8%D0%BA%D0%B8_(%D0%A7%D0%B5%D1%85%D0%BE%D0%B2)/5680736"
+    sha256: "f27af42f6158e11ad70fbe2dd233c84fe84ae87083acdbcd3dbc61c4f8e94172"
+    encoding: "utf-8"
+    oldid: 5680736
+    revision_sha1: "c1bc021d903f512d02d4e0fcec616fcf2ebca236"
+    wikisource_title: "Случай из практики (Чехов)"
+
+  - artifact_id: "ru_ws_the_darling"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/5618790/html"
+      - "https://ru.wikisource.org/api/rest_v1/page/html/%D0%94%D1%83%D1%88%D0%B5%D1%87%D0%BA%D0%B0_(%D0%A7%D0%B5%D1%85%D0%BE%D0%B2)/5618790"
+    sha256: "bffc3735f6ff724b65ca23c0dc8e3cb5917fd4b43383820730515a14cec626ba"
+    encoding: "utf-8"
+    oldid: 5618790
+    revision_sha1: "3ebe081401fc27cd62a249f1dd2685fa5eb04254"
+    wikisource_title: "Душечка (Чехов)"
+
+  - artifact_id: "ru_ws_house_with_mezzanine"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/5669077/html"
+      - "https://ru.wikisource.org/api/rest_v1/page/html/%D0%94%D0%BE%D0%BC_%D1%81_%D0%BC%D0%B5%D0%B7%D0%BE%D0%BD%D0%B8%D0%BD%D0%BE%D0%BC_(%D0%A7%D0%B5%D1%85%D0%BE%D0%B2)/5669077"
+    sha256: "301c4f2323670bf308b8784e44aa9b5ff50bcf2d9668ea72143ae46cd2f588ff"
+    encoding: "utf-8"
+    oldid: 5669077
+    revision_sha1: "53b2f5ab42df2a49acbf2c2d0a268e912f71d879"
+    wikisource_title: "Дом с мезонином (Чехов)"
+
+  - artifact_id: "ru_ws_vanka"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/5792319/html"
+      - "https://ru.wikisource.org/api/rest_v1/page/html/%D0%92%D0%B0%D0%BD%D1%8C%D0%BA%D0%B0_(%D0%A7%D0%B5%D1%85%D0%BE%D0%B2%2C_1886)/5792319"
+    sha256: "8b1fe52aec37babc454222ee2149b43fe829bec343954d8e94026281bcf1d61d"
+    encoding: "utf-8"
+    oldid: 5792319
+    revision_sha1: "f28c8058653d3e97d177a83a52b676bee13ca09e"
+    wikisource_title: "Ванька (Чехов, 1886)"
+
+  # --- Russian Wikisource pinned chapters for Палата № 6 (Chapters I–XIX) ---
+  - artifact_id: "ru_ws_ward_no_6_ch01"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/5646963/html"
+    sha256: "51c9b719f6754cbba86933882f76db3c3369d8c04323c6eb24419280fa4d1396"
+    encoding: "utf-8"
+    oldid: 5646963
+    revision_sha1: "9a8772261e1d71135d9718cfbdb74572b299bc76"
+    wikisource_title: "Палата № 6 (Чехов)/Глава I"
+
+  - artifact_id: "ru_ws_ward_no_6_ch02"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/5646638/html"
+    sha256: "d07bc3c7735b5b12236e9a0d5aac63c87f8fc7e11f933594953fb7ee529b0c92"
+    encoding: "utf-8"
+    oldid: 5646638
+    revision_sha1: "b81545954eb4ae4895891a7fd3bc0ef4c05cbf15"
+    wikisource_title: "Палата № 6 (Чехов)/Глава II"
+
+  - artifact_id: "ru_ws_ward_no_6_ch03"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/5647275/html"
+    sha256: "9bda457f2c86e544476750576227cb3f52691a7563f921e1140bb57906f956e0"
+    encoding: "utf-8"
+    oldid: 5647275
+    revision_sha1: "5839a4ff8e676c36b60589f17044a08a0224f5bc"
+    wikisource_title: "Палата № 6 (Чехов)/Глава III"
+
+  - artifact_id: "ru_ws_ward_no_6_ch04"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/5646644/html"
+    sha256: "069dee1f2492df78462e33432427ee2b2bc41dfe34580876e68d4da27520b85e"
+    encoding: "utf-8"
+    oldid: 5646644
+    revision_sha1: "233810e450cdf06a7de6bfcaea8e2e28216e80e9"
+    wikisource_title: "Палата № 6 (Чехов)/Глава IV"
+
+  - artifact_id: "ru_ws_ward_no_6_ch05"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/5647280/html"
+    sha256: "517207664375a72d27525efa76540d4df05edf645b2376fab9bf476261e41f56"
+    encoding: "utf-8"
+    oldid: 5647280
+    revision_sha1: "2bfaf1adbcc57aa42e0bbced3bdc3c83950e1d54"
+    wikisource_title: "Палата № 6 (Чехов)/Глава V"
+
+  - artifact_id: "ru_ws_ward_no_6_ch06"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/2262273/html"
+    sha256: "3eebf97c8732755f5aded04ea3ea405b19a6a99522d08b2cf75f3a5ad08e318e"
+    encoding: "utf-8"
+    oldid: 2262273
+    revision_sha1: "5dfe944558c7c778a366d1689d4a87dd6b33daa5"
+    wikisource_title: "Палата № 6 (Чехов)/Глава VI"
+
+  - artifact_id: "ru_ws_ward_no_6_ch07"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/2262268/html"
+    sha256: "ddfa88b58d3266d19e685e8cdc0c765e956b39ea55520f62866fa4361dc3fb7a"
+    encoding: "utf-8"
+    oldid: 2262268
+    revision_sha1: "09670164c83f6da1fb1f16ce7e6675376e9bb915"
+    wikisource_title: "Палата № 6 (Чехов)/Глава VII"
+
+  - artifact_id: "ru_ws_ward_no_6_ch08"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/5646629/html"
+    sha256: "88fe2c1780f52a887cea39c154d5e03b670b7a615726ddf9b1ad5f8441459df7"
+    encoding: "utf-8"
+    oldid: 5646629
+    revision_sha1: "d57f0b856c4996a3cef4b4b8cccc20e580cd5f19"
+    wikisource_title: "Палата № 6 (Чехов)/Глава VIII"
+
+  - artifact_id: "ru_ws_ward_no_6_ch09"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/2262271/html"
+    sha256: "82c059910c1c1bfdc1167a6f6383ffc31b1aac21b7fc681cc5450abff7cbe15d"
+    encoding: "utf-8"
+    oldid: 2262271
+    revision_sha1: "bbe52f450daf11eb41bc20adfbdee37a112af764"
+    wikisource_title: "Палата № 6 (Чехов)/Глава IX"
+
+  - artifact_id: "ru_ws_ward_no_6_ch10"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/2262272/html"
+    sha256: "76269b03ca71fa32c5ef945695c58b286d75599a9b7e6da6d9db4490a3fa41b7"
+    encoding: "utf-8"
+    oldid: 2262272
+    revision_sha1: "e9aeacaf9b27b8f3584003ba07bcf20026ffb697"
+    wikisource_title: "Палата № 6 (Чехов)/Глава X"
+
+  - artifact_id: "ru_ws_ward_no_6_ch11"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/5646664/html"
+    sha256: "02b9019baed689180c24bb95787d1403fc3a035ea039966e9901e359718f17d8"
+    encoding: "utf-8"
+    oldid: 5646664
+    revision_sha1: "a249907ec5a83b52c3ab8857b84c3bbed7b22827"
+    wikisource_title: "Палата № 6 (Чехов)/Глава XI"
+
+  - artifact_id: "ru_ws_ward_no_6_ch12"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/5646631/html"
+    sha256: "37c92da629cc445ee5c861110d5d8c9da1598c2d40993384b35a9d29f2914f9c"
+    encoding: "utf-8"
+    oldid: 5646631
+    revision_sha1: "68892535895b3bcdd656644f08ff3e37de5c95e7"
+    wikisource_title: "Палата № 6 (Чехов)/Глава XII"
+
+  - artifact_id: "ru_ws_ward_no_6_ch13"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/5646659/html"
+    sha256: "94bcce045045e0fdf1c385608f8730feae48ef030f9db3b8babd94a05d47fb05"
+    encoding: "utf-8"
+    oldid: 5646659
+    revision_sha1: "23dcc8f650a263c1d51db24cdd624020ef62b17d"
+    wikisource_title: "Палата № 6 (Чехов)/Глава XIII"
+
+  - artifact_id: "ru_ws_ward_no_6_ch14"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/5647273/html"
+    sha256: "e0ebae7ddf05df83a555cbb5dcea3103798f6a96a15b035e31e8fbc41aa8687b"
+    encoding: "utf-8"
+    oldid: 5647273
+    revision_sha1: "ccd4e174f4a0a55f5109ad50391ce8703d5e5ca3"
+    wikisource_title: "Палата № 6 (Чехов)/Глава XIV"
+
+  - artifact_id: "ru_ws_ward_no_6_ch15"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/5646675/html"
+    sha256: "3aeb5fff95cd06f06fbedaad16344f9246c9c64614e70f6d33271afd640e7116"
+    encoding: "utf-8"
+    oldid: 5646675
+    revision_sha1: "da561c867e90ddb5a5b6be64f4bd87633f103b46"
+    wikisource_title: "Палата № 6 (Чехов)/Глава XV"
+
+  - artifact_id: "ru_ws_ward_no_6_ch16"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/5646669/html"
+    sha256: "8e5f6186f0e5946b90241a2dbce2a471a17f14a2da1d46cad136140a64a70ccc"
+    encoding: "utf-8"
+    oldid: 5646669
+    revision_sha1: "ebc7c2c99d928bc2b41b45038d4814e446dbc18a"
+    wikisource_title: "Палата № 6 (Чехов)/Глава XVI"
+
+  - artifact_id: "ru_ws_ward_no_6_ch17"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/5646645/html"
+    sha256: "3578481571ab3e4f9d9b569e385f3441954f2a4b84c6e26843e5ba6692a76814"
+    encoding: "utf-8"
+    oldid: 5646645
+    revision_sha1: "75f85ea970ac578942630696c1694bcda520f1e5"
+    wikisource_title: "Палата № 6 (Чехов)/Глава XVII"
+
+  - artifact_id: "ru_ws_ward_no_6_ch18"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/5646655/html"
+    sha256: "e0c02b28a2fbfea8dd4e26fd4b3f76d69d13919562ae23791254f136c2670cf1"
+    encoding: "utf-8"
+    oldid: 5646655
+    revision_sha1: "6db0650f47c424ff27287c0abd986b309792a500"
+    wikisource_title: "Палата № 6 (Чехов)/Глава XVIII"
+
+  - artifact_id: "ru_ws_ward_no_6_ch19"
+    urls:
+      - "https://ru.wikisource.org/w/rest.php/v1/revision/5646797/html"
+    sha256: "a3b74497dc9376db6eea30bbd4c65e520dfc216ac7fb4638832cfab04504b311"
+    encoding: "utf-8"
+    oldid: 5646797
+    revision_sha1: "e44f9ce8963992ac42363e09b511099d2fc9951d"
+    wikisource_title: "Палата № 6 (Чехов)/Глава XIX"
+
+stories:
+  # Pair 1: The Lady with the Dog (1899)
+  - slug: "ru_lady_with_the_dog"
+    pair_id: "lady_with_the_dog"
+    lang: "ru"
+    title: "Дама с собачкой"
+    published_year: "1899"
+    technical_format: "static_web"
+    artifact_id: "ru_ws_lady_with_the_dog"
+    canonical_url: "https://ru.wikisource.org/wiki/%D0%94%D0%B0%D0%BC%D0%B0_%D1%81_%D1%81%D0%BE%D0%B1%D0%B0%D1%87%D0%BA%D0%BE%D0%B9_(%D0%A7%D0%B5%D1%85%D0%BE%D0%B2)?oldid=5736015"
+
+  - slug: "en_lady_with_the_dog"
+    pair_id: "lady_with_the_dog"
+    lang: "en"
+    title: "The Lady with the Dog"
+    published_year: "1899"
+    technical_format: "book"
+    artifact_id: "pg13415_html"
+    extract_section_h2: "THE LADY WITH THE DOG"
+    extract_section_tag: "h2"
+    canonical_url: "https://www.gutenberg.org/files/13415/13415-h/13415-h.htm?story=en_lady_with_the_dog"
+
+  # Pair 2: Ward No. 6 (1892)
+  - slug: "ru_ward_no_6"
+    pair_id: "ward_no_6"
+    lang: "ru"
+    title: "Палата № 6"
+    published_year: "1892"
+    technical_format: "static_web"
+    artifact_ids:
+      - "ru_ws_ward_no_6_ch01"
+      - "ru_ws_ward_no_6_ch02"
+      - "ru_ws_ward_no_6_ch03"
+      - "ru_ws_ward_no_6_ch04"
+      - "ru_ws_ward_no_6_ch05"
+      - "ru_ws_ward_no_6_ch06"
+      - "ru_ws_ward_no_6_ch07"
+      - "ru_ws_ward_no_6_ch08"
+      - "ru_ws_ward_no_6_ch09"
+      - "ru_ws_ward_no_6_ch10"
+      - "ru_ws_ward_no_6_ch11"
+      - "ru_ws_ward_no_6_ch12"
+      - "ru_ws_ward_no_6_ch13"
+      - "ru_ws_ward_no_6_ch14"
+      - "ru_ws_ward_no_6_ch15"
+      - "ru_ws_ward_no_6_ch16"
+      - "ru_ws_ward_no_6_ch17"
+      - "ru_ws_ward_no_6_ch18"
+      - "ru_ws_ward_no_6_ch19"
+    canonical_url: "https://ru.wikisource.org/wiki/%D0%9F%D0%B0%D0%BB%D0%B0%D1%82%D0%B0_%E2%84%96_6_(%D0%A7%D0%B5%D1%85%D0%BE%D0%B2)?oldid=5680738"
+
+  - slug: "en_ward_no_6"
+    pair_id: "ward_no_6"
+    lang: "en"
+    title: "Ward No. 6"
+    published_year: "1892"
+    technical_format: "book"
+    artifact_id: "pg13409_html"
+    extract_section_h2: "WARD NO. 6"
+    extract_section_tag: "h2"
+    canonical_url: "https://www.gutenberg.org/files/13409/13409-h/13409-h.htm?story=en_ward_no_6"
+
+  # Pair 3: The Black Monk (1894)
+  - slug: "ru_black_monk"
+    pair_id: "black_monk"
+    lang: "ru"
+    title: "Чёрный монах"
+    published_year: "1894"
+    technical_format: "static_web"
+    artifact_id: "ru_ws_black_monk"
+    canonical_url: "https://ru.wikisource.org/wiki/%D0%A7%D1%91%D1%80%D0%BD%D1%8B%D0%B9_%D0%BC%D0%BE%D0%BD%D0%B0%D1%85_(%D0%A7%D0%B5%D1%85%D0%BE%D0%B2)?oldid=5617586"
+
+  - slug: "en_black_monk"
+    pair_id: "black_monk"
+    lang: "en"
+    title: "The Black Monk"
+    published_year: "1894"
+    technical_format: "book"
+    artifact_id: "pg13415_html"
+    extract_section_h2: "THE BLACK MONK"
+    extract_section_tag: "h2"
+    canonical_url: "https://www.gutenberg.org/files/13415/13415-h/13415-h.htm?story=en_black_monk"
+
+  # Pair 4: Ionitch (1898)
+  - slug: "ru_ionitch"
+    pair_id: "ionitch"
+    lang: "ru"
+    title: "Ионыч"
+    published_year: "1898"
+    technical_format: "static_web"
+    artifact_id: "ru_ws_ionitch"
+    canonical_url: "https://ru.wikisource.org/wiki/%D0%98%D0%BE%D0%BD%D1%8B%D1%87_(%D0%A7%D0%B5%D1%85%D0%BE%D0%B2)?oldid=5321162"
+
+  - slug: "en_ionitch"
+    pair_id: "ionitch"
+    lang: "en"
+    title: "Ionitch"
+    published_year: "1898"
+    technical_format: "book"
+    artifact_id: "pg13415_html"
+    extract_section_h2: "IONITCH"
+    extract_section_tag: "h2"
+    canonical_url: "https://www.gutenberg.org/files/13415/13415-h/13415-h.htm?story=en_ionitch"
+
+  # Pair 5: A Doctor's Visit (1898)
+  - slug: "ru_doctors_visit"
+    pair_id: "doctors_visit"
+    lang: "ru"
+    title: "Случай из практики"
+    published_year: "1898"
+    technical_format: "static_web"
+    artifact_id: "ru_ws_doctors_visit"
+    canonical_url: "https://ru.wikisource.org/wiki/%D0%A1%D0%BB%D1%83%D1%87%D0%B0%D0%B9_%D0%B8%D0%B7_%D0%BF%D1%80%D0%B0%D0%BA%D1%82%D0%B8%D0%BA%D0%B8_(%D0%A7%D0%B5%D1%85%D0%BE%D0%B2)?oldid=5680736"
+
+  - slug: "en_doctors_visit"
+    pair_id: "doctors_visit"
+    lang: "en"
+    title: "A Doctor's Visit"
+    published_year: "1898"
+    technical_format: "book"
+    artifact_id: "pg13415_html"
+    extract_section_h2: "A DOCTOR'S VISIT"
+    extract_section_tag: "h2"
+    canonical_url: "https://www.gutenberg.org/files/13415/13415-h/13415-h.htm?story=en_doctors_visit"
+
+  # Pair 6: The Darling (1899)
+  - slug: "ru_the_darling"
+    pair_id: "the_darling"
+    lang: "ru"
+    title: "Душечка"
+    published_year: "1899"
+    technical_format: "static_web"
+    artifact_id: "ru_ws_the_darling"
+    canonical_url: "https://ru.wikisource.org/wiki/%D0%94%D1%83%D1%88%D0%B5%D1%87%D0%BA%D0%B0_(%D0%A7%D0%B5%D1%85%D0%BE%D0%B2)?oldid=5618790"
+
+  - slug: "en_the_darling"
+    pair_id: "the_darling"
+    lang: "en"
+    title: "The Darling"
+    published_year: "1899"
+    technical_format: "book"
+    artifact_id: "pg13416_html"
+    extract_section_h2: "THE DARLING"
+    extract_section_tag: "h3"
+    canonical_url: "https://www.gutenberg.org/files/13416/13416-h/13416-h.htm?story=en_the_darling"
+
+  # Pair 7: The House with the Mezzanine / An Artist's Story (1896)
+  - slug: "ru_house_with_mezzanine"
+    pair_id: "house_with_mezzanine"
+    lang: "ru"
+    title: "Дом с мезонином"
+    published_year: "1896"
+    technical_format: "static_web"
+    artifact_id: "ru_ws_house_with_mezzanine"
+    canonical_url: "https://ru.wikisource.org/wiki/%D0%94%D0%BE%D0%BC_%D1%81_%D0%BC%D0%B5%D0%B7%D0%BE%D0%BD%D0%B8%D0%BD%D0%BE%D0%BC_(%D0%A7%D0%B5%D1%85%D0%BE%D0%B2)?oldid=5669077"
+
+  - slug: "en_house_with_mezzanine"
+    pair_id: "house_with_mezzanine"
+    lang: "en"
+    title: "An Artist's Story"
+    published_year: "1896"
+    technical_format: "book"
+    artifact_id: "pg13416_html"
+    extract_section_h2: "AN ARTIST'S STORY"
+    extract_section_tag: "h3"
+    canonical_url: "https://www.gutenberg.org/files/13416/13416-h/13416-h.htm?story=en_house_with_mezzanine"
+
+  # Pair 8: Vanka (1886)
+  - slug: "ru_vanka"
+    pair_id: "vanka"
+    lang: "ru"
+    title: "Ванька"
+    published_year: "1886"
+    technical_format: "static_web"
+    artifact_id: "ru_ws_vanka"
+    canonical_url: "https://ru.wikisource.org/wiki/%D0%92%D0%B0%D0%BD%D1%8C%D0%BA%D0%B0_(%D0%A7%D0%B5%D1%85%D0%BE%D0%B2%2C_1886)?oldid=5792319"
+
+  - slug: "en_vanka"
+    pair_id: "vanka"
+    lang: "en"
+    title: "Vanka"
+    published_year: "1886"
+    technical_format: "book"
+    artifact_id: "pg13417_html"
+    extract_section_h2: "VANKA"
+    extract_section_tag: "h2"
+    canonical_url: "https://www.gutenberg.org/files/13417/13417-h/13417-h.htm?story=en_vanka"

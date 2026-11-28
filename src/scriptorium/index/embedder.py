@@ -71,7 +71,12 @@ class SentenceTransformerEmbedder:
             from sentence_transformers import SentenceTransformer
 
             self._model = SentenceTransformer(self._model_name, device=self._device)
-            detected_dim = self._model.get_sentence_embedding_dimension()
+            dim_getter = getattr(
+                self._model,
+                "get_embedding_dimension",
+                getattr(self._model, "get_sentence_embedding_dimension", None),
+            )
+            detected_dim = dim_getter() if callable(dim_getter) else None
             if detected_dim is not None and int(detected_dim) != self._dimensions:
                 raise EmbeddingModelMismatchError(
                     f"Loaded model '{self._model_name}' produces {detected_dim}-dim vectors, "

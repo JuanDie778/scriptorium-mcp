@@ -5,12 +5,13 @@ from __future__ import annotations
 import hashlib
 import html as html_lib
 import re
+import warnings
 from datetime import UTC, datetime
 from typing import Any, Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import yaml
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, XMLParsedAsHTMLWarning
 from langdetect import DetectorFactory, LangDetectException, detect, detect_langs
 from markdownify import markdownify
 from pydantic import BaseModel, Field, model_validator
@@ -49,6 +50,75 @@ _URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
 _MD_SYNTAX_RE = re.compile(r"[#*_`>\[\]()~|]+")
 _ISO_DATE_RE = re.compile(r"(?<!\d)(\d{4}-\d{2}-\d{2}|\d{4})(?!\d)")
 _CYRILLIC_LANGS: frozenset[str] = frozenset({"ru", "uk", "bg", "mk", "sr", "be"})
+
+_ARCHIVAL_BOILERPLATE_SELECTORS = (
+    '[id^="wm-ipp"], #donato, #playback, '
+    "#pg-header, #pg-footer, .pg-boilerplate, section.pg-boilerplate, "
+    ".mw-editsection, sup.mw-ref, sup.reference, .ws-noexport, .noprint, "
+    "#headertemplate, #ws-footer, .references-small, ol.mw-references, ol.references"
+)
+
+_PG_START_RE = re.compile(
+    r"(?im)^[ \t]*(?:#{1,6}[ \t]+)?(?:\*{1,2}|_{1,2})?(?:\\?\*){3}[ \t]*"
+    r"START OF (?:THE|THIS) PROJECT GUTENBERG EBOOK[^\n]*(?:\\?\*){3}(?:\*{1,2}|_{1,2})?[ \t]*$"
+)
+_PG_END_RE = re.compile(
+    r"(?im)^[ \t]*(?:#{1,6}[ \t]+)?(?:\*{1,2}|_{1,2})?(?:\\?\*){3}[ \t]*"
+    r"END OF (?:THE|THIS) PROJECT GUTENBERG EBOOK[^\n]*(?:\\?\*){3}(?:\*{1,2}|_{1,2})?[ \t]*$"
+)
+_ANY_ATX_HEADING_RE = re.compile(r"(?m)^[ \t]*(#{1,6})[ \t]+\S")
+_WS_EDITOR_NOTES_RE = re.compile(
+    r"(?im)^[ \t]*(#{1,6})[ \t]+Примечания[ \t]+редакторов[ \t]+Викитеки[ \t]*$"
+)
+_WS_TRAILING_NOTES_RE = re.compile(
+    r"(?im)(?:\n+[ \t]*(?:---|\*\*\*|___)[ \t]*)?\n*[ \t]*#{1,6}[ \t]+Примечания[ \t]*"
+    r"(?:\n+(?:[ \t]*(?:---|\*\*\*|___)[ \t]*|[ \t]*(?:\d+\.[ \t]+)?\[?↑[^\n]*))*\s*\Z"
+)
+
+
+def parse_html_soup(html: str | bytes) -> BeautifulSoup:
+    """Parse HTML/XHTML via lxml while suppressing benign XMLParsedAsHTMLWarning."""
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
+        return BeautifulSoup(html, "lxml")
+
+
+def _strip_heading_section(text: str, heading_pattern: re.Pattern[str]) -> str:
+    """Remove every section headed by heading_pattern up to the next peer/parent heading."""
+    cleaned = text
+    while True:
+        match = heading_pattern.search(cleaned)
+        if match is None:
+            break
+        level = len(match.group(1))
+        cut_end = len(cleaned)
+        for next_heading in _ANY_ATX_HEADING_RE.finditer(cleaned, match.end()):
+            if len(next_heading.group(1)) <= level:
+                cut_end = next_heading.start()
+                break
+        prefix = cleaned[: match.start()].rstrip("\n")
+        suffix = cleaned[cut_end:].lstrip("\n")
+        if prefix and suffix:
+            cleaned = f"{prefix}\n\n{suffix}"
+        else:
+            cleaned = prefix or suffix
+    return cleaned
+
+
+def _strip_gutenberg_text_markers(markdown: str) -> str:
+    """Strip Project Gutenberg start/end boilerplate and Wikisource editorial note sections."""
+    cleaned = markdown
+    start_match = _PG_START_RE.search(cleaned)
+    if start_match:
+        cleaned = cleaned[start_match.end() :]
+
+    end_match = _PG_END_RE.search(cleaned)
+    if end_match:
+        cleaned = cleaned[: end_match.start()]
+
+    cleaned = _strip_heading_section(cleaned, _WS_EDITOR_NOTES_RE)
+    cleaned = _WS_TRAILING_NOTES_RE.sub("", cleaned)
+    return cleaned
 
 
 def normalize_url(url: str) -> str:
@@ -92,8 +162,9 @@ def compute_doc_id(normalized_url: str) -> str:
 
 
 def normalize_markdown_body(text: str) -> str:
-    """Normalize line endings, strip trailing whitespace, and collapse excessive blank lines."""
+    """Normalize line endings, strip archival boilerplate markers, and collapse blank lines."""
     normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    normalized = _strip_gutenberg_text_markers(normalized)
     lines = [line.rstrip() for line in normalized.split("\n")]
     joined = "\n".join(lines)
     joined = re.sub(r"\n{3,}", "\n\n", joined)
@@ -247,10 +318,13 @@ def _extract_published_date(soup: BeautifulSoup) -> str | None:
 
 
 def _strip_boilerplate_dom(soup: BeautifulSoup) -> None:
-    # Remove Wayback Machine injected banners and wrappers (#wm-ipp*, .wm-*, #donato, #playback).
-    for elem in list(soup.select('[id^="wm-ipp"], #donato, #playback')):
-        elem.decompose()
+    # Remove Wayback Machine, Project Gutenberg, and MediaWiki/Wikisource editorial chrome.
+    for elem in list(soup.select(_ARCHIVAL_BOILERPLATE_SELECTORS)):
+        if elem.attrs is not None:
+            elem.decompose()
     for elem in list(soup.find_all(attrs={"class": True})):
+        if elem.attrs is None:
+            continue
         classes = elem.get("class") or []
         if isinstance(classes, str):
             classes = classes.split()
@@ -258,7 +332,8 @@ def _strip_boilerplate_dom(soup: BeautifulSoup) -> None:
             elem.decompose()
     for tag_name in _NON_CONTENT_TAGS:
         for elem in list(soup.find_all(tag_name)):
-            elem.decompose()
+            if elem.attrs is not None:
+                elem.decompose()
 
 
 class HTMLToMarkdownNormalizer:
@@ -329,7 +404,7 @@ class HTMLToMarkdownNormalizer:
         retrieved_at: datetime | None = None,
     ) -> NormalizedDocument:
         """Strip boilerplate, extract main content, convert to ATX Markdown, and detect metadata."""
-        soup = BeautifulSoup(html, "lxml")
+        soup = parse_html_soup(html)
 
         resolved_date = date_value
         resolved_date_source = date_source
@@ -361,7 +436,7 @@ class HTMLToMarkdownNormalizer:
         try:
             doc = ReadabilityDocument(str(soup))
             summary_html = doc.summary(html_partial=True)
-            summary_soup = BeautifulSoup(summary_html, "lxml")
+            summary_soup = parse_html_soup(summary_html)
             summary_words = count_words(summary_soup.get_text(" ", strip=True))
             # Use readability output unless it over-stripped a short/medium valid page.
             if summary_words > 0 and (

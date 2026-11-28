@@ -12,6 +12,7 @@ import typer
 
 from scriptorium import __version__
 from scriptorium.core.config import load_config
+from scriptorium.evaluate.retrieval_benchmark import run_demo_benchmark
 from scriptorium.index.embedder import DEFAULT_EMBEDDING_MODEL, resolve_embedder
 from scriptorium.index.pipeline import run_index
 from scriptorium.ingest.pipeline import default_corpus_dir, run_ingest
@@ -263,11 +264,110 @@ def search(
 
 
 @app.command()
-def demo() -> None:
-    """Download the public Chekhov bilingual corpus and run benchmarks (Milestone M4)."""
-    typer.echo(
-        "[M4 stub] Reproducible bilingual demo & benchmark runner is scheduled for Milestone M4."
+def demo(
+    manifest: Annotated[
+        Path,
+        typer.Option("--manifest", help="Path to public-domain corpus manifest YAML."),
+    ] = Path("corpus/manifest.yaml"),
+    data_dir: Annotated[
+        Path,
+        typer.Option("--data-dir", help="Base directory for persisted corpus artifacts."),
+    ] = Path("data/corpora"),
+    raw_dir: Annotated[
+        Path,
+        typer.Option("--raw-dir", help="Directory for cached downloads and extracted stories."),
+    ] = Path("corpus/raw/chekhov_bilingual_v1"),
+    golden_set: Annotated[
+        Path,
+        typer.Option("--golden-set", help="Path to curated evaluation golden set JSONL."),
+    ] = Path("eval/golden_set.jsonl"),
+    embedder_backend: Annotated[
+        Literal["sentence-transformers", "hash"],
+        typer.Option(
+            "--embedder-backend",
+            help="Embedding backend ('sentence-transformers' for production CPU, 'hash' offline).",
+        ),
+    ] = "sentence-transformers",
+    embedding_model: Annotated[
+        str,
+        typer.Option("--embedding-model", help="Embedding model identifier."),
+    ] = DEFAULT_EMBEDDING_MODEL,
+    max_chars: Annotated[
+        int,
+        typer.Option("--max-chars", min=20, help="Maximum Unicode characters per chunk."),
+    ] = 1000,
+    overlap_chars: Annotated[
+        int,
+        typer.Option("--overlap-chars", min=0, help="Character overlap between adjacent chunks."),
+    ] = 120,
+    offline: Annotated[
+        bool,
+        typer.Option("--offline", help="Use cached raw downloads only without network requests."),
+    ] = False,
+    verify_revision_fallback: Annotated[
+        bool,
+        typer.Option(
+            "--verify-revision-fallback",
+            help="Verify immutable MediaWiki oldid revision_sha1 if Parsoid HTML changes.",
+        ),
+    ] = False,
+    clean: Annotated[
+        bool,
+        typer.Option(
+            "--clean",
+            help="Remove existing persisted corpus index before rebuilding cleanly.",
+        ),
+    ] = False,
+    output_json: Annotated[
+        Path | None,
+        typer.Option("--output-json", help="Optional path to persist full JSON benchmark report."),
+    ] = None,
+    output_markdown: Annotated[
+        Path | None,
+        typer.Option("--output-markdown", help="Optional path to write Markdown benchmark report."),
+    ] = None,
+) -> None:
+    """Download/verify the public Chekhov bilingual corpus, index on CPU, and run benchmarks."""
+    report = run_demo_benchmark(
+        manifest_path=manifest,
+        data_dir=data_dir,
+        raw_dir=raw_dir,
+        golden_set_path=golden_set,
+        embedder_backend=embedder_backend,
+        embedding_model=embedding_model,
+        max_chars=max_chars,
+        overlap_chars=overlap_chars,
+        offline=offline,
+        verify_revision_fallback=verify_revision_fallback,
+        clean=clean,
+        output_json=output_json,
+        output_markdown=output_markdown,
     )
+
+    ret = report.retrieval
+    idx = report.index
+    typer.echo(
+        f"Demo '{report.ingest.corpus_id}' complete | "
+        f"docs={report.ingest.docs_clean} chunks={idx.chunks_indexed} "
+        f"verified={ret.corpus_citation_verifiability_rate * 100:.1f}% "
+        f"anomalies={idx.anomaly_report.anomalous_pair_count} "
+        f"peak_rss_mb={report.overall_peak_rss_mb:.2f}"
+    )
+    for mode_name in ("lexical", "dense", "hybrid"):
+        if mode_name not in ret.modes:
+            continue
+        ov = ret.modes[mode_name].overall
+        typer.echo(
+            f"  [{mode_name:7s}] Doc R@5={ov.doc_recall_at_5 * 100:5.1f}% "
+            f"R@10={ov.doc_recall_at_10 * 100:5.1f}% MRR@10={ov.doc_mrr_at_10:.4f} | "
+            f"Passage R@5={ov.passage_recall_at_5 * 100:5.1f}% "
+            f"R@10={ov.passage_recall_at_10 * 100:5.1f}% MRR@10={ov.passage_mrr_at_10:.4f} | "
+            f"p50={ov.latency_p50_ms:.2f}ms p90={ov.latency_p90_ms:.2f}ms"
+        )
+    if output_json is not None:
+        typer.echo(f"Saved JSON report: {output_json}")
+    if output_markdown is not None:
+        typer.echo(f"Saved Markdown report: {output_markdown}")
 
 
 def _configure_windows_utf8_console() -> None:

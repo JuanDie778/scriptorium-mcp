@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import unquote
 
-from bs4 import BeautifulSoup
 from markdownify import markdownify
 
 from scriptorium.connectors.base import ConnectorOutcome
@@ -20,6 +19,7 @@ from scriptorium.ingest.html_to_md import (
     HTMLToMarkdownNormalizer,
     NormalizedDocument,
     _strip_boilerplate_dom,
+    parse_html_soup,
 )
 
 SUPPORTED_EXTENSIONS: frozenset[str] = frozenset({".html", ".htm", ".md", ".txt", ".epub", ".fb2"})
@@ -128,6 +128,26 @@ def _render_fb2_body(root: ET.Element) -> tuple[str, str | None, str]:
 
 def _strip_xml_encoding_decl(xml_text: str) -> str:
     return _XML_DECL_ENCODING_RE.sub(r"\1", xml_text.lstrip(), count=1)
+
+
+def _extract_html_provenance_overrides(html_text: str) -> tuple[str | None, str | None]:
+    """Extract optional Scriptorium provenance <meta> tags from local archival HTML."""
+    head_snippet = html_text[:8192]
+    if "scriptorium:" not in head_snippet.lower():
+        return None, None
+    soup = parse_html_soup(head_snippet)
+    url_tag = soup.find("meta", attrs={"name": re.compile(r"^scriptorium:source_url$", re.I)})
+    fmt_tag = soup.find(
+        "meta",
+        attrs={"name": re.compile(r"^scriptorium:technical_format$", re.I)},
+    )
+    source_override = (
+        str(url_tag["content"]).strip() if url_tag and url_tag.get("content") else None
+    )
+    format_override = (
+        str(fmt_tag["content"]).strip() if fmt_tag and fmt_tag.get("content") else None
+    )
+    return source_override or None, format_override or None
 
 
 class LocalFileConnector:
@@ -244,7 +264,7 @@ class LocalFileConnector:
                     encoding_hint=encoding_hint,
                 )
                 detected_encodings.append(decoded.encoding_detected)
-                soup = BeautifulSoup(decoded.text, "lxml")
+                soup = parse_html_soup(decoded.text)
                 _strip_boilerplate_dom(soup)
                 body_node = soup.body if soup.body is not None else soup
                 chapter_md = markdownify(str(body_node), heading_style="ATX", bullets="-").strip()
@@ -325,12 +345,13 @@ class LocalFileConnector:
                         raw_bytes,
                         encoding_hint=encoding_hint,
                     )
+                    meta_url, meta_format = _extract_html_provenance_overrides(decoded.text)
                     doc = self.html_normalizer.normalize_html(
                         decoded.text,
-                        source_url=source_url,
+                        source_url=meta_url or source_url,
                         encoding_detected=decoded.encoding_detected,
                         raw_bytes_len=len(raw_bytes),
-                        technical_format="local_file",
+                        technical_format=meta_format or "local_file",
                     )
                 else:
                     raw_bytes = file_path.read_bytes()

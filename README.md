@@ -80,15 +80,15 @@ Scriptorium originated from an archival research commission spanning multi-forma
 - **Published field study:** Read the complete anonymized English study and 10 empirical charts at [`docs/field_study.md`](docs/field_study.md) (159 independently audited metrics, zero-leak privacy verified).
 
 ### Layer 2 — Reproducible Public-Domain Benchmark (`chekhov_bilingual_v1`)
-> [!IMPORTANT]
-> The repository is currently at **Milestone M3 (Read-Only MCP Integration)**. Automated retrieval benchmark numbers (`chekhov_bilingual_v1`) will be published in `docs/benchmarks.md` in Milestone M4 using public-domain Anton Chekhov stories (**Wikisource RU** + **Project Gutenberg EN**), allowing anyone to audit every metric on clean open text.
+> [!TIP]
+> **Published & Reproducible (Milestone M4):** Full CPU benchmark results over 16 parallel Russian/English Anton Chekhov stories (**Wikisource RU** pinned `oldid` + **Project Gutenberg EN** Constance Garnett, 989 chunks, 32 curated queries) are published in [`docs/benchmarks.md`](docs/benchmarks.md). Reproduce locally with `uv run scriptorium-mcp demo` (`$0` API cost).
 
-| Benchmark Dimension | Metric | Baseline Comparison | Status |
+| Benchmark Dimension | Metric | Baseline Comparison | Observed Result (`chekhov_bilingual_v1`) |
 |---|---|---|---|
-| **Retrieval Quality** | `Recall@5`, `Recall@10`, `MRR@10` | BM25-only (with stopwords) vs. Dense-only vs. Hybrid (RRF), monolingual & cross-lingual | Pipeline implemented (M2); full evaluation in M4 |
-| **Citation Verifiability** | Deterministic exact-span & `sha256` match rate | Target: `100%` verifiable spans | Enforced & verified in offline suite (M2/M3); full corpus check in M4 |
-| **ETL Encoding & Corruption Resilience** | Exact-match recovery rate, CER & double-mojibake recall | Naive UTF-8 replacement vs. raw `chardet` vs. Scriptorium on synthetic `cp1251`/`koi8-r`/double-mojibake fixtures | Implemented (`etl_benchmark.py`, 100% recovery & recall on synthetic suite) |
-| **Hardware Efficiency** | Process RSS peak RAM, pages/min on CPU, index disk footprint | Local CPU-only, `$0` API cost | `ResourceGuard` active (M1/M2); full corpus metrics in M4 |
+| **Retrieval Quality** | `Recall@5`, `Recall@10`, `MRR@10` | BM25-only (`62.5%` Doc R@5 / `0.6042` MRR@10) vs. Dense-only (`93.8%` / `0.8617`) vs. **Hybrid RRF (`k=60`)** | **Hybrid: `96.9%` Doc R@5, `0.9531` Doc MRR@10, `90.6%` Passage R@10, `0.7970` Passage MRR@10** (`91.7%` Cross-Lingual EN→RU Doc R@5 / `83.3%` Passage R@5 vs `0.0%` BM25) |
+| **Citation Verifiability** | Deterministic exact-span & `sha256` match rate | Target: `100%` verifiable spans + Gate 5 `cos > 0.99` audit | **`100.0%`** (`989/989` corpus chunks + `1190/1190` live query hits; `0` Gate 5 anomalies) |
+| **ETL Encoding & Corruption Resilience** | Exact-match recovery rate, CER & double-mojibake recall | Naive UTF-8 (`25.0%` exact, `0.464` CER) vs. `<meta>`+`chardet` (`37.5%` exact, `0.363` CER) vs. Scriptorium | **`100.0%` exact recovery, `0.000000` CER, `100.0%` double-mojibake recall, `0.0%` false quarantines** |
+| **Hardware Efficiency** | Process RSS peak RAM, CPU latency & index footprint | Local CPU-only (`paraphrase-multilingual-MiniLM-L12-v2`), `$0.00` API cost | **Hybrid warm latency `46.27 ms` p50 (`52.60 ms` p90), `1435.9 MB` peak RSS, `16.38 MB` index disk footprint (`18.18x`)** |
 
 ---
 
@@ -105,7 +105,10 @@ uv run scriptorium-mcp --help
 uv run scriptorium-mcp version
 uv run scriptorium-mcp validate-config configs/example.yaml
 
-# Run lint and unit tests
+# Run the reproducible public-domain bilingual Chekhov demo & CPU benchmark ($0 API cost)
+uv run scriptorium-mcp demo --output-json data/corpora/chekhov_bilingual_v1/benchmark_report.json
+
+# Run lint and offline unit tests
 uv run ruff check .
 uv run pytest -v
 ```
@@ -134,7 +137,7 @@ Configure your MCP client (Antigravity, Claude Code, Cursor, etc.) to launch the
 - [x] **M1 — Resilient Ingestion:** `files`, `web`, and `wayback` connectors, process-RSS `ResourceGuard`, strict encoding + double-mojibake guard, HTML→Markdown converter, and ETL CER benchmark.
 - [x] **M2 — Indexing & Hybrid Retrieval:** Hierarchical offset-preserving chunker (`chunk_id` hashes), hard embedding-model guard, ChromaDB + stopword-aware `bm25s`, RRF fusion, post-index vector anomaly check, and 100% citation verifiability.
 - [x] **M3 — Full MCP Wiring:** End-to-end tool execution backed by persisted corpora + `SKILL.md` host verification.
-- [ ] **M4 — Reproducible Evaluation & Demo:** `scriptorium-mcp demo` (Chekhov bilingual corpus), hybrid golden set, and published benchmarks (`docs/benchmarks.md`).
+- [x] **M4 — Reproducible Evaluation & Demo:** `scriptorium-mcp demo` (`chekhov_bilingual_v1`), 32-query monolingual & cross-lingual golden set, and published CPU benchmarks ([`docs/benchmarks.md`](docs/benchmarks.md)).
 - [ ] **M5 — Post-MVP Extensions:** Generic forum (phpBB/SMF) and blog connectors, optional LLM-as-a-Judge faithfulness suite, and published time-saved case study.
 
 See [`docs/DESIGN.md`](docs/DESIGN.md) for the technical specification and [`docs/M1_PLAN.md`](docs/M1_PLAN.md) for the M1 implementation plan.
