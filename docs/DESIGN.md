@@ -1,6 +1,6 @@
 # Scriptorium (`scriptorium-mcp`) — Technical Design Specification
 
-> **Status:** Active design specification (v0.1.0 / M0.5 — Engineering Gates Hardened) · **License:** Apache-2.0
+> **Status:** Active design specification (v0.1.0 / M4 Completed — Verified MVP: Layer 1 Field Study + Layer 2 Chekhov Benchmark Published) · **License:** Apache-2.0
 
 ---
 
@@ -125,7 +125,7 @@ Every indexed chunk stores a `Citation` payload:
 ### 5.3 Technology Stack
 - **Runtime:** Python `>=3.11,<3.14` (pinned to `3.12` via `.python-version`), managed with `uv`
 - **Core Interfaces:** Official `mcp` SDK (`MCPServer`), `typer` CLI, `pydantic` v2, `pyyaml`
-- **Planned Ingestion & Retrieval (M1–M2):** `httpx`, `beautifulsoup4`, `lxml`, `readability-lxml`, `markdownify`, `charset-normalizer`, `chardet`, `langdetect`, `psutil`, `chromadb`, `bm25s`, `sentence-transformers` (`paraphrase-multilingual-MiniLM-L12-v2`)
+- **Ingestion & Retrieval Stack (Implemented in M1–M4):** `httpx`, `beautifulsoup4`, `lxml`, `readability-lxml`, `markdownify`, `charset-normalizer`, `chardet`, `langdetect`, `psutil`, `chromadb`, `bm25s`, `sentence-transformers` (`paraphrase-multilingual-MiniLM-L12-v2`)
 - **Quality & CI:** `ruff`, `pytest`, GitHub Actions (`ubuntu-latest` & `windows-latest`, Node 24 actions)
 
 ### 5.4 Six Field-Tested Engineering Invariants (Hardened Gates)
@@ -141,12 +141,12 @@ Every indexed chunk stores a `Citation` payload:
 
 ## 6. MVP Milestones
 
-| Milestone | Scope | Exit Criteria |
-|---|---|---|
-| **M0 — Scaffold** | Repo layout, `uv`, Apache-2.0 license, CI, core schemas & read-only MCP stub | `uv run ruff check .` and `uv run pytest` pass on Linux & Windows CI |
-| **M0.5 — Narrative Alignment & M1 Blueprint** | Two-layer narrative in `README.md`, 6 hardened gates in `DESIGN.md`, `Citation`/`CorpusInfo` provenance extensions, [`docs/M1_PLAN.md`](M1_PLAN.md), Node 24 CI | Extended model tests pass; CI green on Linux & Windows with zero Node 20 warnings |
-| **M1 — Resilient Ingestion** | `files`, `web`, `wayback` connectors, `ResourceGuard` (process RSS), strict encoding + double-mojibake guard, HTML→MD (`lang` + `normalized_url` dedup) | Synthetic ETL encoding & double-mojibake benchmark passes (`100%` corruption recall) |
-| **M2 — Indexing & Hybrid Search** | Hierarchical offset-preserving chunker (`chunk_id` hashes), hard embedding-model guard, ChromaDB + stopword-aware `bm25s`, RRF, density anomaly check | 100% deterministic `Chunk.verify_against` compliance and `0%` duplicate vectors |
-| **M3 — MCP Integration** | Full read-only `serve` wiring + `skills/scriptorium/SKILL.md` verification | End-to-end query & citation flow verified from an MCP host |
-| **M4 — Reproducible Evaluation & Demo** | `scriptorium-mcp demo` (`chekhov_bilingual_v1`), `eval/golden_set.jsonl`, README benchmark table | Clean-machine reproducible benchmark run |
-| **M5 — Post-MVP Extensions** | Generic forum (phpBB/SMF) & blog connectors, optional faithfulness judge, time-saved protocol | — |
+| Milestone | Status | Scope | Exit Criteria |
+|---|---|---|---|
+| **M0 — Scaffold** | **Done** | Repo layout, `uv`, Apache-2.0 license, CI, core schemas & read-only MCP stub | `uv run ruff check .` and `uv run pytest` pass on Linux & Windows CI |
+| **M0.5 — Narrative Alignment & M1 Blueprint** | **Done** | Two-layer narrative in `README.md`, 6 hardened gates in `DESIGN.md`, `Citation`/`CorpusInfo` provenance extensions, [`docs/M1_PLAN.md`](M1_PLAN.md), Node 24 CI | Extended model tests pass; CI green on Linux & Windows with zero Node 20 warnings |
+| **M1 — Resilient Ingestion** | **Done** | `files`, `web`, `wayback` connectors, `ResourceGuard` (process RSS), strict encoding + double-mojibake guard, HTML→MD (`lang` + `normalized_url` dedup) | Synthetic ETL encoding & double-mojibake benchmark passes (`100%` corruption recall, `0.000000` CER) |
+| **M2 — Indexing & Hybrid Search** | **Done** | Hierarchical offset-preserving chunker (`chunk_id` hashes), hard embedding-model guard, ChromaDB + stopword-aware `bm25s`, RRF, density anomaly check | 100% deterministic `Chunk.verify_against` compliance and `0%` duplicate vectors |
+| **M3 — MCP Integration** | **Done** | Full read-only `serve` wiring + `skills/scriptorium/SKILL.md` verification | End-to-end query & citation flow verified live over stdio MCP |
+| **M4 — Reproducible Evaluation & Demo** | **Done** | `scriptorium-mcp demo` (`chekhov_bilingual_v1`), `eval/golden_set.jsonl`, published [`docs/benchmarks.md`](benchmarks.md) & [`docs/field_study.md`](field_study.md) | Clean-machine reproducible CPU benchmark (`96.9%` Doc R@5, `100%` span verification, `0` Gate 5 anomalies) |
+| **M5 — Post-MVP Extensions** | Planned | Generic forum (phpBB/SMF) & blog connectors, optional faithfulness judge, time-saved protocol | — |

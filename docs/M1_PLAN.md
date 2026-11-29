@@ -1,5 +1,6 @@
 # Milestone M1 — Resilient Ingestion Technical Blueprint
 
+> **Status:** Completed in Milestone M1 (`a0fc4a7`) — preserved as architectural record.  
 > **Target Milestone:** M1 (`scriptorium-mcp` v0.2.0) · **Prerequisites:** M0 + M0.5 completed  
 > **Scope:** `core/resource_guard.py`, `ingest/encoding.py`, `ingest/html_to_md.py`, `connectors/{files,web,wayback}.py`, CLI `ingest`, and `evaluate/etl_benchmark.py`.
 
