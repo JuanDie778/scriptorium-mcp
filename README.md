@@ -152,6 +152,21 @@ uv run ruff check .
 uv run pytest -v
 ```
 
+### Index Your Own Corpus (4 Steps)
+
+Scriptorium separates **human-controlled ingestion** (CLI) from **read-only agent retrieval** (MCP):
+
+1. **List your sources in YAML:** Copy [`configs/example.yaml`](configs/example.yaml) to `my_corpus.yaml` and add your local folders (`files`: `.html`, `.md`, `.txt`, `.epub`, `.fb2`), live URLs (`web`), or archived snapshots (`wayback`). *(Tip: you can also ask your AI agent to write `my_corpus.yaml` using `configs/example.yaml` as a template.)*
+2. **Ingest and normalize (`robots.txt` + encoding cleanup):**
+   ```bash
+   uv run scriptorium-mcp ingest my_corpus.yaml
+   ```
+3. **Build the local CPU index (ChromaDB + BM25 + Gate 5 check):**
+   ```bash
+   uv run scriptorium-mcp index my_corpus.yaml
+   ```
+4. **Ask in plain language:** Connect your MCP host below (and optionally copy [`skills/scriptorium/SKILL.md`](skills/scriptorium/SKILL.md)). Your agent automatically runs `list_corpora` → `search` → `get_source` and replies with `SHA-256`-verified quotes.
+
 ### Connecting to an MCP Host
 
 Configure your MCP client (Antigravity, Claude Code, Cursor, etc.) to launch the read-only stdio server from your cloned repository:
